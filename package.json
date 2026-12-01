@@ -1,6 +1,6 @@
 {
   "name": "w-exchange-binance",
-  "version": "1.0.75",
+  "version": "1.0.76",
   "main": "dist/w-exchange-binance.umd.js",
   "dependencies": {
     "@binance/common": "^2.5.5",
@@ -8,8 +8,8 @@
     "@binance/spot": "^34.1.1",
     "axios": "^1.21.1",
     "json5": "^2.2.3",
-    "w-trade-backtest": "^1.1.65",
-    "wsemi": "^1.9.91"
+    "w-trade-backtest": "^1.1.66",
+    "wsemi": "^1.9.92"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.33"
