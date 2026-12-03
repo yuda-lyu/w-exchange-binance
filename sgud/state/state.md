@@ -20,6 +20,8 @@
 | 現貨第一階段 | 已做;未實測 | R-CLIENT、R-ERRCLASS | `test/api-binaFakeSpot.test.mjs` |
 | SDK 升版相容(spot 34.0.5、derivatives 39.0.2、common 2.5.2) | 已做;站點無須改呼叫,僅合約成交明細 `commissionAsset` 之 `null` 正規化為 `''` | R-SDK | `test/api-binaFakeSdkCompat.test.mjs` |
 | 連外測試 | 明確啟用(`BINA_LIVE_TEST=1`) | R-TEST | `test/api-binaDemo*.test.mjs` |
+| 日期與時間處理(台北現在字串改 wsemi `genClockTZ`;曆法運算用 wsemi;wsemi 下限 1.9.97) | 已做;`ott()`、`ott(input)` 維持 dayjs | R-DATE | `test/unit-ott.test.mjs` |
+| 歷史查詢起訖之檢測(History、Trades) | 已做(README〈Breaking changes〉已記) | R-INPUT | `test/api-binaFakeTimeRange.test.mjs` |
 
 ## 待辦與已知缺口
 
@@ -49,9 +51,14 @@
 ### 待裁示
 
 - §9 二:逾時、過視窗查無、部位未變之回報.暫依甲(`NOT_ENTERED`,帶 `confirmedBy`);改動點為 `src/reconcileBinaOrder.mjs` 之 `judgeNotExecuted`.
+- History、Trades 之字串起訖年份 0000～0099 是否拒收(`istime` 判有效,本套件之 `ott` 解讀成 1900～1999).
 
 ### 已知限制
 
+- `src/ott.mjs` 之 `ott()`、`ott(input)` 隨主機時區(dayjs 外掛;台北、UTC 主機無差異):部分主機之日光節約空窗,`format()` 之字串偏移;倫敦一類主機另有 `ott(字串).valueOf()` 偏 1 小時,影響以此 `ott` 查 History、Trades 之起訖(R-DATE;三份 `ott.mjs` 收斂時處理).
+- History、Trades 之字串起訖年份 0000～0099 通過 `istime`,但本套件之 `ott` 解讀成 1900～1999(dayjs).
+- History、Trades 之非字串起訖不檢測內容,由注入之 `ott` 解讀(無效者以「起須早於訖」之訊息拒).
+- wsemi 1.9.97 起 `isfun` 以 `typeof` 判定:原被判非函數之可呼叫值(async generator 函數、已撤銷之函數 Proxy、帶偽 `Symbol.toStringTag` 之函數)現當作函數.以之為 `ott` 不再由 `invalid ott` 拒收,結果取決於其回傳值(同其他函數;回傳型別不符者,下單類照常下單、時間欄留空);以之為 `opt.onTrace` 者現會收到事件.
 - `timeout` 為閒置型:回應緩慢滴入可超過 `timeout`;SDK 無 abort 接口,刻意不做硬時限.
 - 殘餘風險(測試端點皆反向):止損掛好後、止盈送出前觸發(約 600ms 窗),止盈成孤單;一腳成交後另一腳留到下一次 CancelResidual;其他流程或人工減倉後,數量型保護單超量.
 - 測試帳戶之 `closePosition` 固定超量異常,來源未明;本套件不用它.
@@ -60,6 +67,10 @@
 
 ## 最近一次驗證
 
-2026-11-18 Gitea #177(以單位數定量;基準 1.0.48,版號未改):離線全套 336 通過、18 略過(連外)、0 失敗(1.0.48 為 294 通過,原案皆照過);新測試修前 50 紅;變異 68 項全紅;依金額定量之前後對拍 0 處不同;`./tmp/` 之實際打包驗證打包檔取已安裝之 `w-trade-backtest`.連外測試未跑(安全界線).
+2026-12-04 歷史查詢起訖之檢測(同日接續):離線全套 367 通過、18 略過(連外)、0 失敗;新測試修前 8 紅;變異 14 項全紅;`dist/` 已重建(因 wsemi `istime` 內聯 dayjs,約增 10 KB),發布包於乾淨目錄驗匯出與檢測.
+
+同日稍早,日期處理改用 wsemi(基準 1.0.79,版號未改;wsemi 1.9.97):離線全套 351 通過、18 略過(連外)、0 失敗(改前 336 通過,原案皆照過,略過名單相同);新測試對改前 `src/ott.mjs` 5 紅;變異 18 項全紅;台北、UTC、東京主機上改前改後各 28,760 個瞬時 0 差;`dist/` 已重建,發布包於乾淨目錄匯出 19 個、依金額與依單位數進場及歷史查詢打假伺服器通過.連外測試未跑(安全界線;`test/api-binaDemoQuery.test.mjs` 取區間之寫法有改).
+
+前次(2026-11-18) Gitea #177(以單位數定量;基準 1.0.48,版號未改):離線全套 336 通過、18 略過(連外)、0 失敗(1.0.48 為 294 通過,原案皆照過);新測試修前 50 紅;變異 68 項全紅;依金額定量之前後對拍 0 處不同;`./tmp/` 之實際打包驗證打包檔取已安裝之 `w-trade-backtest`.連外測試未跑(安全界線).
 
 前次(2026-11-03 bf297):離線 283 案全綠(unit＋假伺服器,含 53 站 × 28 結果矩陣);變異 92 條擊殺 91、存活 1 條為等價變異(M34);外審 A、B 各一輪,屬實者已修,C 類額度用盡略過.**連外測試(`test/api-binaDemo*.test.mjs`)尚未跑**:測試鎖未取得,成功回應欄位之嚴格比對(`shapePlaced`、`shapeOrderQuery`、`shapePositions`、`shapeCancel`)與 `httpsAgent keepAlive:false` 未經真實端點驗證,發布前須跑.尚未發布,版本未變(1.0.33).`dist/` 未重建(發布流程自動產製);暫存試打包 UMD 成功,18 支匯出齊全.

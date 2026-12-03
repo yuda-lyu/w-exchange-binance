@@ -159,7 +159,9 @@ git grep -n "console\.log(" -- src | git grep -v "//"                    # 應�
 
 **規則**:依 `dspec/輸入參數之檢測機制.md`:檢測先於副作用(V17);訊息 `invalid <名稱>: must be <種類>`,不回顯值(V19、V20);必須參數無效即拋(K2);opt 非預期視為未給(K3,**刻意例外** `opBinaContractMarketEntry` 之 `opt.clientOrderId`:此鍵用於去重,靜默換 ID 使去重失效,無效即拋;`opBinaContractMarketUnits` 之 `opt.rule`、`opt.buffer`、`opt.maxNotional`(必給)、`opt.maxUnits`:影響下單數量或金額(dspec §11 視同安全相關 opt),給了而無效即拋、不改用預設,見 R-UNITS);數字類收數字與數字字串,判定通過即轉型、其後用轉換值(K4、K7;R-UNITS 之 `units`、上限、規則、緩衝已套);ID 視為字串(K6).`tdid` 合約 `^[.A-Z:/a-z0-9-]{1,30}$`,現貨 `^[A-Za-z0-9-]{1,30}$`,不含 `_`.
 
-**盤點指令**:`git grep -n "throw new Error" -- src` 逐筆看訊息無 `${輸入}`.
+**歷史查詢起訖**(`opBinaContractListOrdersHistory`、`opBinaContractListTradesFilled`;單一判定 `src/checkTimeInput.mjs`):`timeStart`、`timeEnd` 必給(`undefined`、`null` 即拋);字串須通過 wsemi `istime`(存在之時間 `'YYYY-MM-DDTHH:mm:ss'`);非字串(`Date`、毫秒等)交注入之 `ott`;檢測在 `ott` 之後、任何請求之前,兩函數同口徑;訊息 `invalid <名稱>: must be a time string YYYY-MM-DDTHH:mm:ss, a Date or a timestamp`.測試:`test/api-binaFakeTimeRange.test.mjs`.
+
+**盤點指令**:`git grep -n "throw new Error" -- src` 逐筆看訊息無 `${輸入}`;`git grep -n "checkTimeInput(" -- src`(History、Trades 各起、訖 2 處).
 
 **刻意不套**:`opt.debug`(規格 K3 之 `debug` 由 §7 opt 解析函數統一實作,該函數未定案,規格為草案).
 
@@ -202,6 +204,39 @@ git grep -n "console\.log(" -- src | git grep -v "//"                    # 應�
 
 **測試**:T43(假時鐘驗間隔;五種回調案:未傳、紀錄器、拋錯、回傳 rejection、非函數).
 
+## R-DATE 日期與時間處理
+
+**規則**(使用者 2026-12-03 裁示:自有套件之日期處理優先用 wsemi 之日期函數;跨套件規格〈自有套件之共用依賴宣告〉):
+
+1. 曆法運算(加減日、月、年,月末日,起訖列舉,日期之存在判定)一律用 wsemi 之日期函數,不自寫、不以 dayjs 之 `add`、`subtract` 計算.
+2. 台北之「現在」字串(`nowTpeStr`、`nowTpeStrp`)以 wsemi `genClockTZ('Asia/Taipei')` 取得,不隨主機時區(不用 `ott().format()`,亦不用取主機本地時間之 `now2str`).
+3. dayjs(含 `utc`、`timezone` 外掛)只在 `src/ott.mjs` 作時區轉換用;`package.json` 不宣告 dayjs(由 wsemi 提供).
+4. 對外函數之時刻解讀與格式化以呼叫端注入之 `ott` 為準,不以本套件之時鐘或函數覆蓋.
+5. 經過時間與時間戳(逾時、視窗、腿齡、7 天查詢窗、訂單 ID 之時間戳)以毫秒值(`performance.now()`、`Date.now()`)計,非曆法運算,不適用 1.
+
+**盤點指令**:
+
+```
+git grep -n "dayjs" -- src                                   # import 只在 src/ott.mjs
+git grep -n "\.subtract(\|\.startOf(\|\.endOf(\|setDate(\|setUTCDate(\|setMonth(\|setUTCMonth(\|Date\.UTC(\|\.add([^)]*'\(day\|week\|month\|year\)" -- src test   # 應無
+git grep -n "\.format('Y\|ott(" -- src                       # 注入 ott 之站點全集
+```
+
+**站點全集**:
+
+| 站點 | 用途 | 判定 |
+|---|---|---|
+| `src/ott.mjs` 之 `nowTpeStr`、`nowTpeStrp` | 台北現在字串 | 已套(`genClockTZ`) |
+| `test/tools/getRecentRange.mjs`(`test/api-binaDemoQuery.test.mjs` 之查詢區間) | 現在往前 N 日 | 已套(`addDay`) |
+| `src/ott.mjs` 之 `ott()`、`ott(input)` | 台北時區之 dayjs 物件 | 刻意不套(時區轉換;wsemi 無回傳此物件之函數) |
+| `opBinaContractListOrdersHistory`、`opBinaContractListTradesFilled` 之 `ott(timeStart).valueOf()`、`ott(timeEnd).valueOf()`、`ott(timeMs).format(...)` | 注入之時間函數 | 刻意不套(規則 4;wsemi 1.9.97 亦無 epoch 毫秒與台北字串互轉之函數);起訖之字串輸入先經 `checkTimeInput`(規則 1,見 R-INPUT) |
+| `opBinaContractMarket`(MarketUnits 同)、`opBinaSpotMarket`、`opBinaSpotLimit` 之 `ott(...).format(...)` | 同上 | 刻意不套(同上) |
+| `performance.now()`、`Date.now()` 各站,History 與 Trades 之 7 天窗 | 經過時間、時間戳、交易所之窗長 | 刻意不套(規則 5) |
+
+**已知限制(`ott` 隨主機時區)**:dayjs 1.11.23 之 timezone、utc 外掛以主機本地時間承載台北之時刻.2025 年逐半小時對 `Intl` 探測(Apia 另取 2011～2012):台北、UTC 主機 0 差;`ott(毫秒).format()` 在紐約、哈瓦那、倫敦各偏 2 個半小時、Lord Howe 1 個、Apia 52 個(含整日跳過之日);`ott(字串).valueOf()` 在倫敦偏 16 個半小時(各 1 小時),影響以本套件之 `ott` 查 History、Trades 時之起訖.三份 `ott.mjs` 收斂時處理(見 `sgud/feedback/feedback.md`).
+
+**測試**:`test/unit-ott.test.mjs`(七個主機時區以子行程 `env.TZ` 指定並斷言 `getTimezoneOffset()`,各 11 個固定瞬時:主機之日光節約空窗與重複時段、整日跳過之日、跨年與跨年前 1 毫秒、閏日、台北 1974 之 UTC+9;`getRecentRange` 之閏年、平年、跨年、0 日、400 日、年份 0099、無效輸入拋錯).
+
 ## R-SDK SDK 升版相容
 
 **規則**:`@binance/spot`、`@binance/derivatives-trading-usds-futures`、`@binance/common` 跨版升級後,以下五點須成立,且由測試而非人工判定:①`src/` 內全部 `client.restAPI.<方法>(` 站點於已安裝版本皆存在;②站點無一於已安裝版本標 `@deprecated`(現貨 OCO 用 `orderListOco`,不用已棄用之 `orderOco`;WebSocket API 之 `orderListPlace` 本套件不使用);③合約 `allOrders` 之 `symbol` 自 derivatives 38.0.3 起 SDK 不再檢查必填,由 `getBinaClient` 入口保證非空,每次請求皆帶;④回應只依各站所需欄位判定,對未見過之列舉值(如 `CANCEL_ONLY`)與 `null` 欄位不拋錯、不判確定未執行,成交明細之 `commissionAsset` 為 `null` 時回 `''`;⑤`@binance/common` 2.5.2 之 `NetworkError` 多帶 `transportCode`,分類不變(未知、`source:network`),`transportCode` 刻意不用於判定(單憑傳輸層代碼不足以斷定請求未到達交易所).
@@ -237,7 +272,7 @@ git grep -n "orderOco(\|orderListPlace(\|getIncomeHistory(" -- src   # 應無
 
 | 層 | 檔 | 範圍 | 連外 |
 |---|---|---|---|
-| 單元 | `test/unit-classifyBinaErr.test.mjs`、`test/unit-calcContractQuantity.test.mjs`、`test/unit-calcContractUnitsQuantity.test.mjs` | 分類表、下單量(依金額、依單位數) | 否 |
+| 單元 | `test/unit-classifyBinaErr.test.mjs`、`test/unit-calcContractQuantity.test.mjs`、`test/unit-calcContractUnitsQuantity.test.mjs`、`test/unit-ott.test.mjs`(子行程,`test/tools/ottNowRunner.mjs`) | 分類表、下單量(依金額、依單位數)、台北現在字串 | 否 |
 | 假伺服器 | `test/api-binaFake*.test.mjs`(含 `api-binaFakeSdkCompat.test.mjs`、`api-binaFakeMarketUnits.test.mjs`、`api-binaFakeNoBaseUnit.test.mjs`〔子行程,`test/tools/noBaseUnitRun.mjs`、`noBaseUnitHook.mjs`〕)、`test/tools/binaFakeServer.mjs`(固定埠 8297) | 全部錯誤語意,決定性 | 否(`test/tools/binaNetGuard.mjs` 於網路層攔非 loopback) |
 | 測試端點 | `test/api-binaDemo*.test.mjs` | 真實端點之成功路徑與契約 | 是;**預設略過,`BINA_LIVE_TEST=1` 才跑**;主機白名單、記憶體內抹除正式金鑰、測前測後確認帳戶已清回 |
 

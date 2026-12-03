@@ -29,3 +29,13 @@
 - **`buildBaseUnitNotional` 之可計算性為「以價格 1 試算」**:與提出端之「名義門檻恰由最小數量滿足之價格」不同;價格 1 不可計算者(步長極小)於實際價格或可計算,仍拒(與回測套件一致).其訊息以單一名稱涵蓋 `rule` 與 `buffer`(`invalid <name>.rule.<欄>`、`invalid <name>.buffer`、`invalid <name>: step count k …`),故由 st 轉成之規則與商品資訊之規則之欄位訊息無法由它給出,欄位檢測留在 `getContractRule`、`getContractRuleFromSymbol`.
 - **能使「最小合法數量之試算失敗而價格 1 之判定照過」之規則**:須價格 1 之格數在安全整數內、而名義門檻不起作用之價格(`2 × minNotional × (1 + buffer) ÷ stepSize`)下名義溢位,例 `{ stepSize: 2e284, minQty: 2e299, minNotional: 1e300 }`(緩衝 0);提出端之例 `{ stepSize: 1e-15, minQty: 1, minNotional: 1e300 }` 於價格 1 即被判不可計算,已不能鑑別該分支.
 - **`git archive HEAD` 解出之檔為 LF,工作樹為 CRLF**(`core.autocrlf=true`):以 `diff -rq` 比對全部不同,須 `--strip-trailing-cr`.README 為 CRLF,以腳本插入區塊時轉 CRLF,Edit 工具之新行為 LF.
+
+## 2026-12-04 日期處理改用 wsemi(R-DATE)
+
+- **本套件沒有自寫之曆法運算**:`src/` 之時間運算只有經過時間(逾時、視窗、腿齡、7 天查詢窗)與注入之 `ott` 之轉換／格式化;可改者是 `src/ott.mjs` 之台北「現在」字串,與連外測試以 `ott().subtract(3,'day')` 取區間一處.
+- **dayjs 之 timezone 外掛隨主機時區**(1.11.23;以 `env.TZ` 之子行程、2025 年逐半小時對 `Intl` 探測,Apia 另取 2011～2012):`ott(毫秒).format()` 在紐約、哈瓦那、倫敦各偏 2 個半小時、Lord Howe 1 個、Apia 52 個(含整日跳過之日);`ott(字串).valueOf()` 只在倫敦偏 16 個半小時(各 1 小時),成因在 `dayjs/plugin/utc` 之 `valueOf` 以 `$localOffset || getTimezoneOffset()` 取本地偏移,本地偏移為 0 時退回位移後時刻之偏移.台北、UTC 主機皆 0 差.只看 `format` 會以為查詢起訖(`valueOf`)不受影響.
+- **多時區驗證用 node 子行程之 `env.TZ` 並斷言 `getTimezoneOffset()`**:一個子行程以可改之假時鐘跑多個瞬時(`test/tools/ottNowRunner.mjs`),七個時區只起七次.
+- **wsemi 升版之打包差異可用同一組打包設定比對**:`toolg/gDistRollup.mjs` 之複本改 `fdTar` 到 `./tmp/`,改前先打一份;兩份依 `; { }` 斷行再 `diff`.1.9.95 → 1.9.97 只差 `isfun` 一處(改 `typeof`:async generator 函數與已撤銷之函數 Proxy 由 `false` 變 `true`,`ott` 之入口檢查因此放行這兩種).
+- **時鐘與日期加減之測試要含兩類瞬時**(外審植入、原 13 案全綠):跨秒前 1 毫秒(分辨「捨去」與「四捨五入至秒」)、年份 0～99(分辨 `addDay` 與 `Date.UTC` 自寫).固定瞬時皆整秒、年份皆近代者抓不到.
+- **`istime` 通過不代表 `ott` 照樣解讀**:年份 0000～0099 之字串通過 `istime`,本套件之 `ott`(dayjs)解讀成 1900～1999;字串輸入之檢測值與使用值要一併核(歷史查詢起訖).
+- **改前基準要在寫新測試檔之前起跑完**:mocha 起跑時一次載入全部測試檔,子行程類測試則在執行當下重讀 `src/`,基準跑完前不改 `src/`、不升相依.

@@ -7,13 +7,14 @@ import cstr from 'wsemi/src/cstr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import callBinaRead from './callBinaRead.mjs'
+import checkTimeInput from './checkTimeInput.mjs'
 import { BinaOpError, shapeArr } from './classifyBinaErr.mjs'
 import getBinaClient from './getBinaClient.mjs'
 
 
 //查詢指定起訖時間內的實際成交明細(accountTradeList)
 //Binance限制: 單次最多1000筆, 時間窗最長7天 → 自動切7天窗 + 窗內以時間續抓拉完整段
-//輸入: timeStart/timeEnd ('YYYY-MM-DDTHH:mm:ss'), opt: forceTest, onTrace
+//輸入: timeStart/timeEnd 必給, 字串為存在之時間'YYYY-MM-DDTHH:mm:ss'(違者於任何請求前拋), Date、毫秒等非字串交ott解讀; opt: forceTest, onTrace
 //輸出: 正規化成交陣列, 依time升序
 //  [{ id, orderId, time, timeStr, side, positionSide, price, qty, quoteQty,
 //     commission, commissionAsset, realizedPnl, maker, buyer }]
@@ -25,6 +26,8 @@ let opBinaContractListTradesFilled = async(st, ott, timeStart, timeEnd, opt = {}
     if (!isfun(ott)) {
         throw new Error(`invalid ott: must be a function`)
     }
+    checkTimeInput(timeStart, 'timeStart')
+    checkTimeInput(timeEnd, 'timeEnd')
 
     //client
     let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)

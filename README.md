@@ -109,6 +109,7 @@ await main()
 | 設定 | 空 `basePath` 回落正式 | 空值、未設金鑰即拋;`forTest` 配正式端點即拋;`axios.defaults.baseURL` 非空即拋;`CancelAlgoOrder` 另須 `st.symbol` | settings 明設 `basePath`、`basePathTest`;宿主不得設全域 baseURL |
 | 現貨 | 無 tdid、一律正式、無 forTest | `opBinaSpotMarket(st, ott, tdid, uTrade, ...)`、`opBinaSpotLimit(st, ott, tdid, price, uTrade, ...)`;依 forTest,預設測試端點;新設定鍵 `binance.basePathSpot`、`basePathSpotTest`、`apiSpotTest`;失敗帶 `outcome`(`BUY_FAILED`、`BUY_ZERO_FILL`、`BUY_UNPROTECTABLE`、`OCO_FAILED`、`OTOCO_FAILED`),零成交改拋錯;`OCO_FAILED` 之 `execState` 為 `executed`(買入已成交),OCO 本身見 `err.state.oco.execState` | settings 明設;傳 tdid;`OCO_FAILED` 不得重買 |
 | 耗時(估計,非保證) | 讀最快約 5 秒失敗;進場 1 秒即拋 | 讀最壞約 9.6 秒;進場前全斷線約 10 秒(`NOT_ENTERED`);進場送出後斷線約 11～14 秒(`ENTRY_UNKNOWN`);成交後才斷線約 45 秒(兩腳各預算 20 秒);正常路徑多 1 次 GET(閘)與 1 次部位快照 | 檢查呼叫端自身逾時;**不得以外層逾時放棄後另起新 tdid** |
+| 歷史查詢之起訖(`opBinaContractListOrdersHistory`、`opBinaContractListTradesFilled`) | `timeStart`、`timeEnd` 原樣交 `ott`(以本套件之 `ott`:未給即現在;`2025-02-30` 查成 03-02 起;其他字串寫法照收) | 兩者必給;字串只收存在之 `'YYYY-MM-DDTHH:mm:ss'`,違者於任何請求前拋 `invalid timeStart: must be a time string YYYY-MM-DDTHH:mm:ss, a Date or a timestamp`(`timeEnd` 同);`Date`、毫秒等非字串照舊交 `ott` | 起訖明給;只有日期、帶毫秒或時差等寫法改為 `'YYYY-MM-DDTHH:mm:ss'`(台北時間),或傳 `Date`、毫秒 |
 
 固定設定:全部 client `timeout:3000`(暫定,單一常數 `BINA_TIMEOUT_MS`)、`retries:0`、`recvWindow:5000`、每請求新連線且回應後即關(不累積閒置連線).新增對外操作 `opBinaContractPlaceProtection`、`opBinaContractQueryOrderByClientId`.
 

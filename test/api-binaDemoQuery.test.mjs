@@ -4,6 +4,7 @@ import w from 'wsemi'
 import ott from '../src/ott.mjs'
 import webina from '../src/WExchangeBinance.mjs'
 import { bLive, loadSt, opt } from './tools/binaDemoSetup.mjs'
+import getRecentRange from './tools/getRecentRange.mjs'
 
 
 //連外測試(明確啟用: BINA_LIVE_TEST=1): 只連測試端點, 驗真實端點之成功路徑與欄位; 錯誤語意由假伺服器涵蓋
@@ -49,8 +50,7 @@ suite('幣安合約-讀取型查詢 (測試端點, 明確啟用)', function() {
     })
 
     it('listOrdersHistory: 區間查詢回傳訂單歷史(含tdid/kind/status, 正規化結構)', async () => {
-        let tEnd = ott().format('YYYY-MM-DDTHH:mm:ss')
-        let tStart = ott().subtract(3, 'day').format('YYYY-MM-DDTHH:mm:ss')
+        let { tStart, tEnd } = getRecentRange(3)
         let r = await webina.opBinaContractListOrdersHistory(st, ott, tStart, tEnd, opt)
         assert.ok(_.isArray(r), '應為陣列')
         for (let o of r) {
@@ -63,8 +63,7 @@ suite('幣安合約-讀取型查詢 (測試端點, 明確啟用)', function() {
     })
 
     it('listTradesFilled: 區間查詢回傳成交明細(含手續費/realizedPnl)', async () => {
-        let tEnd = ott().format('YYYY-MM-DDTHH:mm:ss')
-        let tStart = ott().subtract(3, 'day').format('YYYY-MM-DDTHH:mm:ss')
+        let { tStart, tEnd } = getRecentRange(3)
         let r = await webina.opBinaContractListTradesFilled(st, ott, tStart, tEnd, opt)
         assert.ok(_.isArray(r), '應為陣列')
         for (let t of r) {

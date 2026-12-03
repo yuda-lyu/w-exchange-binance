@@ -6,6 +6,7 @@ import cdbl from 'wsemi/src/cdbl.mjs'
 import cstr from 'wsemi/src/cstr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import callBinaRead from './callBinaRead.mjs'
+import checkTimeInput from './checkTimeInput.mjs'
 import { BinaOpError, shapeArr } from './classifyBinaErr.mjs'
 import getBinaClient from './getBinaClient.mjs'
 
@@ -22,7 +23,7 @@ let parseClientId = (clientOrderId) => {
 
 //查詢指定起訖時間內的訂單層級歷史(allOrders普通單 + queryAllAlgoOrders algo單)
 //Binance限制: 單次最多1000筆, 時間窗最長7天 → 自動切7天窗 + 窗內以時間續抓拉完整段
-//輸入: timeStart/timeEnd ('YYYY-MM-DDTHH:mm:ss'), opt: forceTest, onTrace
+//輸入: timeStart/timeEnd 必給, 字串為存在之時間'YYYY-MM-DDTHH:mm:ss'(違者於任何請求前拋), Date、毫秒等非字串交ott解讀; opt: forceTest, onTrace
 //輸出: 正規化訂單陣列, 依time升序
 //  [{ orderId, clientOrderId, tdid, kind, isAlgo, status, type, side, positionSide,
 //     avgPrice, executedQty, origQty, time, timeStr, updateTime }]
@@ -35,6 +36,8 @@ let opBinaContractListOrdersHistory = async(st, ott, timeStart, timeEnd, opt = {
     if (!isfun(ott)) {
         throw new Error(`invalid ott: must be a function`)
     }
+    checkTimeInput(timeStart, 'timeStart')
+    checkTimeInput(timeEnd, 'timeEnd')
 
     //client
     let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)
