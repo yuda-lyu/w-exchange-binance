@@ -1,5 +1,5 @@
 ﻿import getSettings from './src/getSettings.mjs'
-import ott from './src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import webina from './src/WExchangeBinance.mjs'
 
 

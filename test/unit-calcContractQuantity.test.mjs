@@ -1,5 +1,5 @@
 import assert from 'assert'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import webina from '../src/WExchangeBinance.mjs'
 import calcContractQuantity, { checkUTradeNotional } from '../src/calcContractQuantity.mjs'
 

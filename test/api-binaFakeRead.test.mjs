@@ -1,6 +1,6 @@
 import assert from 'assert'
 import { mock } from 'node:test'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import webina from '../src/WExchangeBinance.mjs'
 import { blocked, catchErr, mkFake, mkTraceRec, r2013, startFake, stopFake } from './tools/binaFakeServer.mjs'
 

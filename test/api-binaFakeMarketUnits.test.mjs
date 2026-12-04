@@ -1,6 +1,6 @@
 import assert from 'assert'
 import calcBaseUnitQuantity from 'w-trade-backtest/src/calcBaseUnitQuantity.mjs'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import webina from '../src/WExchangeBinance.mjs'
 import { getContractRuleFromSymbol } from '../src/calcContractUnitsQuantity.mjs'
 import { blocked, catchErr, mkFake, startFake, stopFake } from './tools/binaFakeServer.mjs'

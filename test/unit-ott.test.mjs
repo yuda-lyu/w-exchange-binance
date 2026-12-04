@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url'
 import getRecentRange from './tools/getRecentRange.mjs'
 
 
-//規格來源: src/ott.mjs
+//規格來源: w-trade-backtest/src/ott.mjs之匯出(本套件之範例腳本與連外測試所依賴; 本套件不自留複本, 見sgud/rule/rulebook.md之R-DATE)
 //  nowTpeStr()回傳當下台北時間字串'YYYY-MM-DDTHH:mm:ssZ'、nowTpeStrp()回傳'YYYYMMDDHHmmss'; 台北時區固定, 不隨主機時區
 //  主機時區以子行程之env.TZ指定, 並斷言getTimezoneOffset確已生效(Git Bash之TZ=區/城不傳給原生程式, 故不用)
 

@@ -87,6 +87,16 @@ await main()
     })
 ```
 
+## 時間函數 `ott`
+
+下單與歷史查詢之函數以參數 `ott` 接收時間函數(解讀時間輸入、格式化回傳之台北時間字串).本套件不附實作,用 `w-trade-backtest`(≥ 1.1.71,已列為相依)之 `src/ott.mjs`(`ott`、`nowTpeStr`、`nowTpeStrp`、`buildOtt`):
+
+```alias
+import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
+```
+
+其輸入解讀、`valueOf()` 與 `format()` 之時間欄不隨主機時區(`offsetName()` 取主機時區之名稱;`add`、`startOf` 等衍生運算另有 dayjs 限制,全文見該套件 README).
+
 ## Breaking changes
 
 本版改寫逾時、重試與下單狀態未知之處理,不留相容層.`package.json` 之版本由發布流程決定;以下皆須依賴方配合.
@@ -109,7 +119,13 @@ await main()
 | 設定 | 空 `basePath` 回落正式 | 空值、未設金鑰即拋;`forTest` 配正式端點即拋;`axios.defaults.baseURL` 非空即拋;`CancelAlgoOrder` 另須 `st.symbol` | settings 明設 `basePath`、`basePathTest`;宿主不得設全域 baseURL |
 | 現貨 | 無 tdid、一律正式、無 forTest | `opBinaSpotMarket(st, ott, tdid, uTrade, ...)`、`opBinaSpotLimit(st, ott, tdid, price, uTrade, ...)`;依 forTest,預設測試端點;新設定鍵 `binance.basePathSpot`、`basePathSpotTest`、`apiSpotTest`;失敗帶 `outcome`(`BUY_FAILED`、`BUY_ZERO_FILL`、`BUY_UNPROTECTABLE`、`OCO_FAILED`、`OTOCO_FAILED`),零成交改拋錯;`OCO_FAILED` 之 `execState` 為 `executed`(買入已成交),OCO 本身見 `err.state.oco.execState` | settings 明設;傳 tdid;`OCO_FAILED` 不得重買 |
 | 耗時(估計,非保證) | 讀最快約 5 秒失敗;進場 1 秒即拋 | 讀最壞約 9.6 秒;進場前全斷線約 10 秒(`NOT_ENTERED`);進場送出後斷線約 11～14 秒(`ENTRY_UNKNOWN`);成交後才斷線約 45 秒(兩腳各預算 20 秒);正常路徑多 1 次 GET(閘)與 1 次部位快照 | 檢查呼叫端自身逾時;**不得以外層逾時放棄後另起新 tdid** |
-| 歷史查詢之起訖(`opBinaContractListOrdersHistory`、`opBinaContractListTradesFilled`) | `timeStart`、`timeEnd` 原樣交 `ott`(以本套件之 `ott`:未給即現在;`2025-02-30` 查成 03-02 起;其他字串寫法照收) | 兩者必給;字串只收存在之 `'YYYY-MM-DDTHH:mm:ss'`,違者於任何請求前拋 `invalid timeStart: must be a time string YYYY-MM-DDTHH:mm:ss, a Date or a timestamp`(`timeEnd` 同);`Date`、毫秒等非字串照舊交 `ott` | 起訖明給;只有日期、帶毫秒或時差等寫法改為 `'YYYY-MM-DDTHH:mm:ss'`(台北時間),或傳 `Date`、毫秒 |
+| 歷史查詢之起訖(`opBinaContractListOrdersHistory`、`opBinaContractListTradesFilled`) | `timeStart`、`timeEnd` 原樣交 `ott`(以當時本套件附之 `ott`:未給即現在;`2025-02-30` 查成 03-02 起;其他字串寫法照收) | 兩者必給;字串只收存在之 `'YYYY-MM-DDTHH:mm:ss'`,違者於任何請求前拋 `invalid timeStart: must be a time string YYYY-MM-DDTHH:mm:ss, a Date or a timestamp`(`timeEnd` 同);`Date`、毫秒等非字串照舊交 `ott` | 起訖明給;只有日期、帶毫秒或時差等寫法改為 `'YYYY-MM-DDTHH:mm:ss'`(台北時間),或傳 `Date`、毫秒 |
+| 時間函數 `ott` 之檔案(`src/ott.mjs`) | 本套件附之 | 移除;改用 `w-trade-backtest`(≥ 1.1.71)之 `src/ott.mjs`,匯出名稱相同(另有 `buildOtt`) | 以 `w-exchange-binance/src/ott.mjs` 匯入者改為 `import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'`,並於自己之 `package.json` 相依 `w-trade-backtest` ≥ 1.1.71 |
+| 上列 `ott` 之解讀(直接以之解讀時間字串者) | 帶時差之字串依錯誤時刻(`'2025-01-01T20:00:00+08:00'` 得台北 12:00);不存在之日期順延(`2025-02-30` 得 03-02);`'2025-01-01 20:00:00'`、`'20250101'`、`true`、`false` 照收(`true`、`false` 當毫秒 1、0);年份 0000～0099 當 1900～1999 | 帶時差者依所示時刻;不帶時差者為台北牆鐘(日、秒、毫秒時間);不存在之日期、其他寫法、布林、物件為無效(`valueOf()` 為 `NaN`、`format()` 為 `'Invalid Date'`);年份照原值;台北歷史日光節約(1946～1979 等)之空窗往後推移、重疊取較早之時刻(舊取較晚),各主機皆然 | 檢查直接以 `ott` 解讀字串之呼叫;傳帶時差之字串者核對結果(舊值有誤) |
+| 主機時區有日光節約者(如倫敦、紐約)之查詢起訖與時間字串(以上列 `ott`) | 部分時刻之 `ott(...).valueOf()`、`ott(...).format()` 偏移(多為 1 小時),`History`、`Trades` 之查詢起訖與回傳之 `timeStr`、下單回傳之時間欄隨之偏移 | 不隨主機時區(1980 年以後之時刻,台北、UTC 主機前後相同) | 曾於此類主機以本套件查歷史者,核對當時之查詢範圍 |
+| `History`、`Trades` 之非時間值起訖(`true`、`false` 等,以上列 `ott`) | 當毫秒查(查成 1970-01-01 起) | 任何請求前拋 `invalid timeStart: must be earlier than timeEnd` | 起訖傳字串、`Date` 或毫秒 |
+| 下單回傳之時間欄(`opBinaContractMarket`、`opBinaContractMarketUnits`、`opBinaSpotMarket` 之 `timeStart`;`opBinaSpotLimit` 之 `time`、`timeStart`) | 交易所回覆缺欄、非數值為 `'Invalid Date'`,`null` 為呼叫當下之時間,`0`、負值為 1970-01-01 前後之時間;數字字串亦 `'Invalid Date'` | 缺欄、`null`、`0`、負值、非數值皆 `''`(與 `History`、`Trades` 之 `timeStr` 缺欄同);數字字串依其值格式化 | 以時間字串判斷者另判 `''`;勿以此欄當下單時間之保證 |
+| `History`、`Trades` 之 `timeStr` | 交易所欄位為負值、布林、陣列時為 1970-01-01 前後之字串,超出日期範圍為 `'Invalid Date'` | `''`(缺欄、`null`、`0` 前後相同) | 無 |
 
 固定設定:全部 client `timeout:3000`(暫定,單一常數 `BINA_TIMEOUT_MS`)、`retries:0`、`recvWindow:5000`、每請求新連線且回應後即關(不累積閒置連線).新增對外操作 `opBinaContractPlaceProtection`、`opBinaContractQueryOrderByClientId`.
 
@@ -179,6 +195,7 @@ await main()
 - 送單前之檢查(具名匯出,供以上自行定量並下單者重用;無效即拋 `invalid <name>…`,不回顯值):`checkContractUnits(units, name)`、`checkContractMaxNotional(v, name)`、`checkContractMaxUnits(v, name)`(皆收數字或數字字串,回 Number;後者未給回 `null`)、`checkContractRuleBuffer(build, rule, buffer, units, name)`(`build` 為 `loadBuildBaseUnitNotional()` 之回傳;判定交 `build({ rule, buffer, units }, name)`,另限緩衝 ≤ 1、檢 `maxQty`、`symbol`;回 `{ rule, buffer }` 之轉換值)、`checkContractBounds(calc, rule, buffer, units, maxNotional)`(上限之下界;`calc` 為 `loadCalcBaseUnitQuantity()` 之回傳).標的之核對(`rule.symbol` 等於本單之標的)與標記價後之上限比較須由呼叫端自做.
 
 ```alias
+import ott from 'w-trade-backtest/src/ott.mjs'
 import webina from './src/WExchangeBinance.mjs'
 import { getContractRuleFromSymbol } from './src/calcContractUnitsQuantity.mjs'
 

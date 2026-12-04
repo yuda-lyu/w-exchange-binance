@@ -8,6 +8,7 @@ import isfun from 'wsemi/src/isfun.mjs'
 import callBinaRead from './callBinaRead.mjs'
 import checkTimeInput from './checkTimeInput.mjs'
 import { BinaOpError, shapeArr } from './classifyBinaErr.mjs'
+import formatBinaTime from './formatBinaTime.mjs'
 import getBinaClient from './getBinaClient.mjs'
 
 
@@ -28,7 +29,7 @@ let parseClientId = (clientOrderId) => {
 //  [{ orderId, clientOrderId, tdid, kind, isAlgo, status, type, side, positionSide,
 //     avgPrice, executedQty, origQty, time, timeStr, updateTime }]
 //  普通單(entry)的clientOrderId為 tdid-XXX_ENTRY; algo單(TP/SL)的clientAlgoId為 tdid-XXX_TP / _SL
-//  與accountTradeList以orderId對應(普通單orderId / algo單algoId)
+//  與accountTradeList以成交之orderId對應: 普通單用orderId; algo單(TP/SL)之orderId欄為algoId, 觸發後成交之orderId為其actualOrderId(未觸發為空)
 //  讀取失敗拋BinaOpError(err.execState、err.binance.attempts)
 let opBinaContractListOrdersHistory = async(st, ott, timeStart, timeEnd, opt = {}) => {
 
@@ -135,7 +136,7 @@ let opBinaContractListOrdersHistory = async(st, ott, timeStart, timeEnd, opt = {
             origQty: cdbl(isAlgo ? get(o, 'quantity', 0) : get(o, 'origQty', 0)),
             triggerPrice: cdbl(isAlgo ? get(o, 'triggerPrice', 0) : get(o, 'stopPrice', 0)),
             time: timeMs,
-            timeStr: timeMs ? ott(timeMs).format('YYYY-MM-DDTHH:mm:ss') : '',
+            timeStr: formatBinaTime(ott, get(o, isAlgo ? 'createTime' : 'time')),
             updateTime: updMs,
         }
     }

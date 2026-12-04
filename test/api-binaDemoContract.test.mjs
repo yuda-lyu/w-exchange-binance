@@ -2,7 +2,7 @@ import assert from 'assert'
 import _ from 'lodash-es'
 import w from 'wsemi'
 import { DerivativesTradingUsdsFutures } from '@binance/derivatives-trading-usds-futures'
-import { nowTpeStrp } from '../src/ott.mjs'
+import { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 import webina from '../src/WExchangeBinance.mjs'
 import { bLive, cleanupByTdid, getAccountState, getPosAmt, loadSt, opt } from './tools/binaDemoSetup.mjs'
 

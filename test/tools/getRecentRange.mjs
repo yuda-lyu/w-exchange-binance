@@ -1,7 +1,7 @@
 import addDay from 'wsemi/src/addDay.mjs'
 import istime from 'wsemi/src/istime.mjs'
 import isp0int from 'wsemi/src/isp0int.mjs'
-import { nowTpeStr } from '../../src/ott.mjs'
+import { nowTpeStr } from 'w-trade-backtest/src/ott.mjs'
 
 
 //近nDays日之查詢區間(台北時間'YYYY-MM-DDTHH:mm:ss'): 起訖之時分秒相同, 起日為訖日之曆日前nDays日(wsemi addDay)

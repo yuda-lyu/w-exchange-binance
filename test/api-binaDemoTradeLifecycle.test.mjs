@@ -1,7 +1,7 @@
 import assert from 'assert'
 import _ from 'lodash-es'
 import w from 'wsemi'
-import ott, { nowTpeStrp } from '../src/ott.mjs'
+import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 import webina from '../src/WExchangeBinance.mjs'
 import { bLive, cleanupByTdid, getAccountState, loadSt, opt } from './tools/binaDemoSetup.mjs'
 

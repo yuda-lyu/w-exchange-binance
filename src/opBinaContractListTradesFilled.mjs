@@ -9,6 +9,7 @@ import isfun from 'wsemi/src/isfun.mjs'
 import callBinaRead from './callBinaRead.mjs'
 import checkTimeInput from './checkTimeInput.mjs'
 import { BinaOpError, shapeArr } from './classifyBinaErr.mjs'
+import formatBinaTime from './formatBinaTime.mjs'
 import getBinaClient from './getBinaClient.mjs'
 
 
@@ -18,7 +19,7 @@ import getBinaClient from './getBinaClient.mjs'
 //輸出: 正規化成交陣列, 依time升序
 //  [{ id, orderId, time, timeStr, side, positionSide, price, qty, quoteQty,
 //     commission, commissionAsset, realizedPnl, maker, buyer }]
-//注意: accountTradeList「不含」clientOrderId, 要對回tdid須以orderId join opBinaContractListOrdersHistory
+//注意: accountTradeList「不含」clientOrderId, 要對回tdid須以orderId join opBinaContractListOrdersHistory(普通單之orderId; algo單觸發後之成交對其actualOrderId)
 //讀取失敗拋BinaOpError(err.execState、err.binance.attempts)
 let opBinaContractListTradesFilled = async(st, ott, timeStart, timeEnd, opt = {}) => {
 
@@ -97,7 +98,7 @@ let opBinaContractListTradesFilled = async(st, ott, timeStart, timeEnd, opt = {}
             id,
             orderId: cstr(get(t, 'orderId', '')),
             time: timeMs,
-            timeStr: timeMs ? ott(timeMs).format('YYYY-MM-DDTHH:mm:ss') : '',
+            timeStr: formatBinaTime(ott, get(t, 'time')),
             side: get(t, 'side', ''),
             positionSide: get(t, 'positionSide', ''),
             price: cdbl(get(t, 'price', 0)),

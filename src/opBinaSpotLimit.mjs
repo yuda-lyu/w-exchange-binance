@@ -5,6 +5,7 @@ import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import isp0int from 'wsemi/src/isp0int.mjs'
 import { sendBina, shapeObj, toBinaOpError } from './classifyBinaErr.mjs'
+import formatBinaTime from './formatBinaTime.mjs'
 import { getBinaSpotClient } from './getBinaClient.mjs'
 
 
@@ -227,7 +228,7 @@ let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss
     //此時單已成立, 呼叫端傳入之時間函數失敗不得讓結果遺失
     let time = ''
     try {
-        time = ott(get(res, 'transactionTime', '')).format('YYYY-MM-DDTHH:mm:ss')
+        time = formatBinaTime(ott, get(res, 'transactionTime'))
     }
     catch (err) {
         time = ''

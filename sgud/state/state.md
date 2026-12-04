@@ -20,7 +20,9 @@
 | 現貨第一階段 | 已做;未實測 | R-CLIENT、R-ERRCLASS | `test/api-binaFakeSpot.test.mjs` |
 | SDK 升版相容(spot 34.0.5、derivatives 39.0.2、common 2.5.2) | 已做;站點無須改呼叫,僅合約成交明細 `commissionAsset` 之 `null` 正規化為 `''` | R-SDK | `test/api-binaFakeSdkCompat.test.mjs` |
 | 連外測試 | 明確啟用(`BINA_LIVE_TEST=1`) | R-TEST | `test/api-binaDemo*.test.mjs` |
-| 日期與時間處理(台北現在字串改 wsemi `genClockTZ`;曆法運算用 wsemi;wsemi 下限 1.9.97) | 已做;`ott()`、`ott(input)` 維持 dayjs | R-DATE | `test/unit-ott.test.mjs` |
+| 日期與時間處理(不自留時間函數:`ott`、`nowTpeStr`、`nowTpeStrp` 取 `w-trade-backtest/src/ott.mjs`,`src/ott.mjs` 已刪;曆法運算用 wsemi;下限 w-trade-backtest 1.1.71、wsemi 1.9.99) | 已做(README〈Breaking changes〉已記) | R-DATE | `test/api-binaFakeHostTz.test.mjs`、`test/unit-ott.test.mjs` |
+| 回傳之時間字串欄(下單類、History、Trades)缺值回 `''` | 已做(README〈Breaking changes〉已記) | R-DATE 規則 6 | `test/api-binaFakeRespTime.test.mjs` |
+| 範例腳本之成交配對(algo 單以 `actualOrderId`) | 已做 | R-EXAMPLE | `test/api-binaFakeExampleHistory.test.mjs` |
 | 歷史查詢起訖之檢測(History、Trades) | 已做(README〈Breaking changes〉已記) | R-INPUT | `test/api-binaFakeTimeRange.test.mjs` |
 
 ## 待辦與已知缺口
@@ -51,13 +53,10 @@
 ### 待裁示
 
 - §9 二:逾時、過視窗查無、部位未變之回報.暫依甲(`NOT_ENTERED`,帶 `confirmedBy`);改動點為 `src/reconcileBinaOrder.mjs` 之 `judgeNotExecuted`.
-- History、Trades 之字串起訖年份 0000～0099 是否拒收(`istime` 判有效,本套件之 `ott` 解讀成 1900～1999).
 
 ### 已知限制
 
-- `src/ott.mjs` 之 `ott()`、`ott(input)` 隨主機時區(dayjs 外掛;台北、UTC 主機無差異):部分主機之日光節約空窗,`format()` 之字串偏移;倫敦一類主機另有 `ott(字串).valueOf()` 偏 1 小時,影響以此 `ott` 查 History、Trades 之起訖(R-DATE;三份 `ott.mjs` 收斂時處理).
-- History、Trades 之字串起訖年份 0000～0099 通過 `istime`,但本套件之 `ott` 解讀成 1900～1999(dayjs).
-- History、Trades 之非字串起訖不檢測內容,由注入之 `ott` 解讀(無效者以「起須早於訖」之訊息拒).
+- History、Trades 之非字串起訖不檢測內容,由注入之 `ott` 解讀(無效者以「起須早於訖」之訊息拒;以回測套件之 `ott`,`true`、`false`、一般物件為無效).
 - wsemi 1.9.97 起 `isfun` 以 `typeof` 判定:原被判非函數之可呼叫值(async generator 函數、已撤銷之函數 Proxy、帶偽 `Symbol.toStringTag` 之函數)現當作函數.以之為 `ott` 不再由 `invalid ott` 拒收,結果取決於其回傳值(同其他函數;回傳型別不符者,下單類照常下單、時間欄留空);以之為 `opt.onTrace` 者現會收到事件.
 - `timeout` 為閒置型:回應緩慢滴入可超過 `timeout`;SDK 無 abort 接口,刻意不做硬時限.
 - 殘餘風險(測試端點皆反向):止損掛好後、止盈送出前觸發(約 600ms 窗),止盈成孤單;一腳成交後另一腳留到下一次 CancelResidual;其他流程或人工減倉後,數量型保護單超量.
@@ -66,6 +65,10 @@
 - `@binance/common` 之 `NetworkError.transportCode`(如 `ECONNREFUSED`)刻意不用於判定:單憑傳輸層代碼不足以斷定請求未到達交易所,錯誤分類維持 `NetworkError` 一律未知.
 
 ## 最近一次驗證
+
+2026-12-04 回傳時間字串欄缺值回 `''`(`src/formatBinaTime.mjs`)與範例成交配對(與上列改引用 `ott` 一併發布;版號未改):離線全套 412 通過、18 略過(連外)、0 失敗(前一輪 403 原案皆照過,略過名單相同);新測試修前 7 紅;變異 35 項全紅(含上一輪之 20 項);合法毫秒改前改後 0 差;`dist/` 已重建,發布包於乾淨目錄驗匯出與缺欄、`null`、合法值.外審未派(B 類 sol、neon、hydrogen 皆額度用盡).連外測試未跑(安全界線).
+
+2026-12-04 改引用回測套件之 `ott`、刪 `src/ott.mjs`(基準 1.0.80,版號未改;w-trade-backtest 1.1.71、wsemi 1.9.99):離線全套 403 通過、18 略過(連外)、0 失敗(改前 367 通過,原案皆照過,略過名單相同);新測試對舊 `ott` 18 紅 18 綠(非台北／UTC 主機之起訖與時間字串、全部主機之年份 0099);變異 20 項全紅;外審 sol 7 條(屬實 7,其中 2 條為本輪之前之行為,記於〈待辦與已知缺口〉);`dist/` 已重建(385,066 位元組,不再內嵌 dayjs),發布包於乾淨目錄在倫敦與台北主機驗匯出、查詢起訖、拒絕案與下單.連外測試未跑(安全界線).
 
 2026-12-04 歷史查詢起訖之檢測(同日接續):離線全套 367 通過、18 略過(連外)、0 失敗;新測試修前 8 紅;變異 14 項全紅;`dist/` 已重建(因 wsemi `istime` 內聯 dayjs,約增 10 KB),發布包於乾淨目錄驗匯出與檢測.
 

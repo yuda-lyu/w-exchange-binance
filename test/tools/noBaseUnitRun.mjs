@@ -23,7 +23,7 @@ out.hookCalc = await probe('w-trade-backtest/src/calcBaseUnitQuantity.mjs')
 out.hookBuild = await probe('w-trade-backtest/src/buildBaseUnitNotional.mjs')
 
 let { default: webina } = await import('../../src/WExchangeBinance.mjs')
-let { default: ott } = await import('../../src/ott.mjs')
+let { default: ott } = await import('w-trade-backtest/src/ott.mjs')
 let { default: calcContractQuantity } = await import('../../src/calcContractQuantity.mjs')
 let { default: calcContractUnitsQuantity } = await import('../../src/calcContractUnitsQuantity.mjs')
 let { blocked, mkFake, startFake, stopFake } = await import('./binaFakeServer.mjs')

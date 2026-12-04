@@ -11,6 +11,7 @@ import calcContractQuantity, { checkUTradeNotional } from './calcContractQuantit
 import { checkContractBounds, checkContractMaxNotional, checkContractMaxUnits, checkContractRuleBuffer, checkContractUnits, getContractRule, loadBuildBaseUnitNotional, loadCalcBaseUnitQuantity } from './calcContractUnitsQuantity.mjs'
 import callBinaRead from './callBinaRead.mjs'
 import { BinaOpError, classifyBinaErr, sendBina, shapeCode200, shapeEntry, shapeLeverage, shapeMark, shapePositions, toBinanceInfo } from './classifyBinaErr.mjs'
+import formatBinaTime from './formatBinaTime.mjs'
 import getBinaClient from './getBinaClient.mjs'
 import placeBinaProtect, { GAP_MS, getProtectOutcome } from './placeBinaProtect.mjs'
 import { readBinaAlgo, readBinaOrder } from './readBinaLeg.mjs'
@@ -471,7 +472,7 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
         //time, 此時部位與兩腳皆已成立, 呼叫端傳入之時間函數失敗不得讓結果遺失
         let time = ''
         try {
-            time = ott(get(resEntry, 'updateTime', '')).format('YYYY-MM-DDTHH:mm:ss')
+            time = formatBinaTime(ott, get(resEntry, 'updateTime'))
         }
         catch (err) {
             notes.push('timeStart:formatFailed')

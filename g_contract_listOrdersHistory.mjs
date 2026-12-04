@@ -1,7 +1,7 @@
 ﻿import _ from 'lodash-es'
 import w from 'wsemi'
 import getSettings from './src/getSettings.mjs'
-import ott from './src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import webina from './src/WExchangeBinance.mjs'
 
 
@@ -51,13 +51,15 @@ let main = async() => {
     }
     console.log('')
 
-    //── 區段C: 依tdid配對算實際P&L (以orderId join 訂單→trade) ──
-    //orderId → {tdid, kind} 對照表. 只認策略單(clientOrderId為 tdid-XXX_KIND);
+    //── 區段C: 依tdid配對算實際P&L (以成交之orderId join 訂單→trade) ──
+    //成交orderId → {tdid, kind} 對照表. 只認策略單(clientOrderId為 tdid-XXX_KIND);
+    //普通單以orderId; algo單(TP/SL)之orderId欄為algoId(另一號段), 觸發後成交之orderId為其actualOrderId(未觸發為空)
     //非tdid-格式(如web_XXX手動單)不納入, 其trade會落到「無法對回tdid」桶
     let mapOrderId = {}
     for (let o of orders) {
-        if (w.isestr(o.orderId) && String(o.clientOrderId).startsWith('tdid-')) {
-            mapOrderId[o.orderId] = { tdid: o.tdid, kind: o.kind }
+        let idFilled = o.isAlgo ? o.actualOrderId : o.orderId
+        if (w.isestr(idFilled) && String(o.clientOrderId).startsWith('tdid-')) {
+            mapOrderId[idFilled] = { tdid: o.tdid, kind: o.kind }
         }
     }
 

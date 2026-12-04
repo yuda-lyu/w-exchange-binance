@@ -1,6 +1,6 @@
 ﻿import w from 'wsemi'
 import getSettings from './src/getSettings.mjs'
-import ott, { nowTpeStrp } from './src/ott.mjs'
+import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 import webina from './src/WExchangeBinance.mjs'
 
 
