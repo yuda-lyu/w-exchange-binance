@@ -8,8 +8,54 @@ A wrapper for binance.
 [![npm download](https://img.shields.io/npm/dm/w-exchange-binance.svg)](https://npmjs.org/package/w-exchange-binance) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-exchange-binance.svg)](https://www.jsdelivr.com/package/npm/w-exchange-binance)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-exchange-binance/WExchangeBinance.html).
+## 定位
+
+幣安合約下單、取消、查詢與現貨買入下單之操作封裝
+
+## 何時用 / 不適用
+
+- 適用:程式化在幣安合約市價進場並掛止損止盈(依金額或依單位數定量),或現貨買入並掛止盈止損(現貨未實測)
+- 適用:查詢合約之商品、帳戶、持倉與訂單,列舉掛單、歷史訂單與成交
+- 適用:取消合約之普通單與 algo 單、清除殘留單;合約下單失敗時須能分辨「確定未執行」與「狀態未知」
+- 不適用:下載幣安公開行情(K 線、資金費率),請用 w-dwdata-binance
+- 不適用:回測與策略計算,請用 w-trade-backtest
+- 不適用:保護單無法確認時自動平倉(本套件只回報狀態,須由呼叫端接手)
+- 不適用:幣安以外之交易所
+
+## API 一覽
+<!-- wpt:api:start files=WExchangeBinance.mjs,calcContractUnitsQuantity.mjs -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WExchangeBinance.opBinaSpotMarket | st, ott, tdid, uTrade, rTakeProfit, rStopLoss, [opt] | 現貨市價買入後掛止盈止損(OCO) |
+| WExchangeBinance.opBinaSpotLimit | st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss, [opt] | 現貨限價買入並帶止盈止損(OTOCO) |
+| WExchangeBinance.opBinaContractMarket | st, ott, mode, tdid, uTrade, rTakeProfit, rStopLoss, [opt] | 合約市價進場並掛止損止盈, 全程皆成才回傳, 其餘一律拋BinaOpError |
+| WExchangeBinance.opBinaContractMarketUnits | st, ott, mode, tdid, units, rTakeProfit, rStopLoss, opt | 合約市價進場並掛止損止盈, 依單位數定量; 除定量方式外, 流程、失敗之err.outcome、err.execState、err.state與呼叫端義務皆同opBinaContractMarket(錯誤訊息之字首為opBinaContractMarketUnits) |
+| WExchangeBinance.opBinaContractMarketEntry | st, SYMBOL, side, positionSide, qty, [opt] | 下純市價單 (newOrder wrapper). 不含 TP/SL ─ 若要 entry+TP+SL 一包, 用 opBinaContractMarket. |
+| WExchangeBinance.opBinaContractPlaceProtection | st, tdid, mode, quantity, priceStopLoss, priceTakeProfit, [opt] | 依部位補掛止損止盈, 不自動平倉時呼叫端用以接手ENTERED類outcome |
+| WExchangeBinance.opBinaContractQuerySymbolInfor | st, SYMBOL, [opt] | 查商品資訊, 讀取失敗拋BinaOpError(err.execState、err.binance.attempts) |
+| WExchangeBinance.opBinaContractQueryAccountInfor | st, [opt] | 查帳戶資訊, 讀取失敗拋BinaOpError(err.execState、err.binance.attempts) |
+| WExchangeBinance.opBinaContractQueryPositionInfor | st, [opt] | 查 settings.symbol 的持倉詳細資料 (走 /fapi/v3/positionRisk = positionInformationV3). |
+| WExchangeBinance.opBinaContractQueryOrderInfo | st, o, [opt] | 查進場與止損止盈三腳之實際狀態, 整體不拋錯(設定無效仍拋), 各腳以結果物件承載錯誤 |
+| WExchangeBinance.opBinaContractQueryOrderByClientId | st, ids, [opt] | 以自訂ID查單, 供下單狀態未知時回查. 查詢結果以結果物件承載, 不因查無或網路失敗而拋錯(設定無效仍拋) |
+| WExchangeBinance.opBinaContractListOrders | st, [opt] | 列當前未成交單(普通單與algo單), 讀取失敗拋BinaOpError(err.execState、err.binance.attempts) |
+| WExchangeBinance.opBinaContractCancelOrder | st, orderId, [opt] | 取消普通單: 目標是這張單不再開啟, 已不開啟不是錯誤, 但要告知實際終局 |
+| WExchangeBinance.opBinaContractCancelAlgoOrder | st, algoId, [opt] | 取消algo單(止損止盈): 目標是這張單不再開啟, 已不開啟不是錯誤, 但要告知實際終局 |
+| WExchangeBinance.opBinaContractCancelAllOrder | st, [opt] | 撤該SYMBOL所有「普通單」(走 /fapi/v1/order 路徑、NEW狀態的非algo單). |
+| WExchangeBinance.opBinaContractCancelAllAlgoOrder | st, [opt] | 撤該SYMBOL所有「algo單」(走 /fapi/v1/algoOrder 路徑, 即2025-12-09起 TP/SL 條件單必走的路). |
+| WExchangeBinance.opBinaContractCancelResidualOrders | st, [opt] | 清殘單: 依部位符號、腿量、腿齡與對腳判定, 判不了不撤且回報, 不吞錯 |
+| loadCalcBaseUnitQuantity |  | 載入w-trade-backtest之calcBaseUnitQuantity(依單位數計算數量), 供須在同步段內定量之呼叫端先載入一次再同步使用 |
+| loadBuildBaseUnitNotional |  | 載入w-trade-backtest之buildBaseUnitNotional(交易規則、緩衝、單位數之有效性與可計算性之判定), 供checkContractRuleBuffer之用 |
+| checkContractUnits | units, [name] | 檢測單位數: 有效整數(數字或數字字串, wsemi之iseint判定, 限安全整數)且大於等於1, 通過即轉為Number後使用; 無效即拋(訊息不回顯值) |
+| checkContractMaxNotional | v, [name] | 檢測每單名目之上限: 必給, 有效數字(數字或數字字串)且大於0, 通過即轉為Number後使用; 未給或無效即拋(不給預設值) |
+| checkContractMaxUnits | v, [name] | 檢測單位數之上限: undefined或null回null(不檢); 給了須為有效整數(數字或數字字串)且大於等於1, 通過即轉為Number後使用, 無效即拋(不視為未給) |
+| checkContractRuleBuffer | buildBaseUnitNotional, rule, buffer, units, [name] | 檢測交易規則與緩衝: 有效性與可計算性交w-trade-backtest之buildBaseUnitNotional({ rule, buffer, units }, name)判定(訊息之名稱為name, 如invalid opt.rule.stepSize、invalid opt.buffer、invalid opt: step count k…), 本函數不另寫同一判定; |
+| checkContractBounds | calcBaseUnitQuantity, rule, buffer, units, maxNotional | 與價格無關之上限之下界(送單前): 對任何價格, 每單位之名義 ≥ minNotional×(1+buffer)、數量 ≥ ⌈minQty÷stepSize⌉×stepSize |
+| getContractRule | st | 由設定物件取合約之交易規則, 供以單位數定量之用 |
+| getContractRuleFromSymbol | symb | 由交易所之商品資訊(opBinaContractQuerySymbolInfor之回傳)取市價單之交易規則, 供以單位數定量之用 |
+| calcContractUnitsQuantity | price, rule, [opt] | 以單位數計算合約下單數量: 數量 = units × 基礎單位數量q0(price) |
+
+<!-- wpt:api:end -->
 
 ## Installation
 
@@ -82,6 +128,32 @@ let main = async() => {
 
 }
 await main()
+    .catch((err) => {
+        console.log(err)
+    })
+```
+
+## 用法
+
+
+下列範例只做下單數量之計算,不需金鑰與網路.實際下單與查詢須有幣安 API 金鑰並可連網,設定檔格式見 `settings.example.json`,呼叫方式見上方 Example 與〈以單位數定量〉.
+
+```js
+import calcContractUnitsQuantity, { getContractRule } from 'w-exchange-binance/src/calcContractUnitsQuantity.mjs'
+
+async function test() {
+
+    //由設定物件取合約交易規則
+    let st = { symbol: 'ETHUSDT', digContractQuantity: 3, quantityLow: 0.001, notional: 20 }
+    let rule = getContractRule(st)
+    console.log(rule)
+
+    //標記價2000、下3單位之數量
+    let r = await calcContractUnitsQuantity(2000, rule, { units: 3 })
+    console.log(r)
+
+}
+test()
     .catch((err) => {
         console.log(err)
     })
@@ -218,3 +290,6 @@ npm test
 ```alias
 BINA_LIVE_TEST=1 npm test
 ```
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-exchange-binance/WExchangeBinance.html).

@@ -1,6 +1,7 @@
 {
   "name": "w-exchange-binance",
-  "version": "1.0.85",
+  "version": "1.0.86",
+  "description": "幣安合約下單、取消、查詢與現貨買入下單之操作封裝",
   "main": "dist/w-exchange-binance.umd.js",
   "dependencies": {
     "@binance/common": "^2.5.5",
@@ -8,11 +9,11 @@
     "@binance/spot": "^34.1.1",
     "axios": "^1.21.1",
     "json5": "^2.2.3",
-    "w-trade-backtest": "^1.1.75",
-    "wsemi": "^1.9.106"
+    "w-trade-backtest": "^1.1.76",
+    "wsemi": "^1.9.107"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.36"
+    "w-package-tools": "^1.1.37"
   },
   "scripts": {
     "test": "mocha --no-parallel \"test/*.test.mjs\" --timeout 180000",
@@ -27,7 +28,11 @@
     "tool",
     "wrapper",
     "binance",
-    "node"
+    "node",
+    "幣安",
+    "下單",
+    "futures",
+    "spot"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"
