@@ -18,7 +18,7 @@
 | 殘單判定 | 已做 | R-RESIDUAL | `test/api-binaFakeResidual.test.mjs` |
 | 查詢(QueryOrderInfo、QueryOrderByClientId、History、Trades) | 已做 | R-READ | `test/api-binaFakeRead.test.mjs` |
 | 現貨第一階段 | 已做;未實測 | R-CLIENT、R-ERRCLASS | `test/api-binaFakeSpot.test.mjs` |
-| SDK 升版相容(spot 34.0.5、derivatives 39.0.2、common 2.5.2) | 已做;站點無須改呼叫,僅合約成交明細 `commissionAsset` 之 `null` 正規化為 `''` | R-SDK | `test/api-binaFakeSdkCompat.test.mjs` |
+| SDK 升版相容(spot 35.0.1、derivatives 39.0.7、common 2.5.6) | 已做;站點無須改呼叫(2026-12-08 之升版 `src/` 未改);`dist/` 內打包之 SDK 待發布流程重建才換新;合約成交明細 `commissionAsset` 之 `null` 正規化為 `''` | R-SDK | `test/api-binaFakeSdkCompat.test.mjs` |
 | 連外測試 | 明確啟用(`BINA_LIVE_TEST=1`) | R-TEST | `test/api-binaDemo*.test.mjs` |
 | 日期與時間處理(不自留時間函數:`ott`、`nowTpeStr`、`nowTpeStrp` 取 `w-trade-backtest/src/ott.mjs`,`src/ott.mjs` 已刪;曆法運算用 wsemi;下限 w-trade-backtest 1.1.71、wsemi 1.9.99) | 已做(README〈Breaking changes〉已記) | R-DATE | `test/api-binaFakeHostTz.test.mjs`、`test/unit-ott.test.mjs` |
 | 回傳之時間字串欄(下單類、History、Trades)缺值回 `''` | 已做(README〈Breaking changes〉已記) | R-DATE 規則 6 | `test/api-binaFakeRespTime.test.mjs` |
@@ -65,6 +65,8 @@
 - `@binance/common` 之 `NetworkError.transportCode`(如 `ECONNREFUSED`)刻意不用於判定:單憑傳輸層代碼不足以斷定請求未到達交易所,錯誤分類維持 `NetworkError` 一律未知.
 
 ## 最近一次驗證
+
+2026-12-08 升 spot 35.0.1、derivatives 39.0.7、common 2.5.6(基準 1.0.86,版號未改;`src/` 未改):離線全套 415 通過、18 略過(連外)、0 失敗(改前 412 通過,原案皆照過,略過名單相同);R-SDK 增 3 案,定點變異 10 項全紅;新舊相依樹對拍 30 情境 0 差;暫存打包通過;`dist/` 未重建;獨立唯讀複審之意見皆低嚴重度,據以改正一個測試標題.連外測試未跑(安全界線).
 
 2026-12-04 回傳時間字串欄缺值回 `''`(`src/formatBinaTime.mjs`)與範例成交配對(與上列改引用 `ott` 一併發布;版號未改):離線全套 412 通過、18 略過(連外)、0 失敗(前一輪 403 原案皆照過,略過名單相同);新測試修前 7 紅;變異 35 項全紅(含上一輪之 20 項);合法毫秒改前改後 0 差;`dist/` 已重建,發布包於乾淨目錄驗匯出與缺欄、`null`、合法值.外審未派(B 類 sol、neon、hydrogen 皆額度用盡).連外測試未跑(安全界線).
 

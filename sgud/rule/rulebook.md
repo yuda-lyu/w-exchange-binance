@@ -252,7 +252,7 @@ git grep -n "formatBinaTime(" -- src                         # 呼叫端 5 處: 
 
 ## R-SDK SDK 升版相容
 
-**規則**:`@binance/spot`、`@binance/derivatives-trading-usds-futures`、`@binance/common` 跨版升級後,以下五點須成立,且由測試而非人工判定:①`src/` 內全部 `client.restAPI.<方法>(` 站點於已安裝版本皆存在;②站點無一於已安裝版本標 `@deprecated`(現貨 OCO 用 `orderListOco`,不用已棄用之 `orderOco`;WebSocket API 之 `orderListPlace` 本套件不使用);③合約 `allOrders` 之 `symbol` 自 derivatives 38.0.3 起 SDK 不再檢查必填,由 `getBinaClient` 入口保證非空,每次請求皆帶;④回應只依各站所需欄位判定,對未見過之列舉值(如 `CANCEL_ONLY`)與 `null` 欄位不拋錯、不判確定未執行,成交明細之 `commissionAsset` 為 `null` 時回 `''`;⑤`@binance/common` 2.5.2 之 `NetworkError` 多帶 `transportCode`,分類不變(未知、`source:network`),`transportCode` 刻意不用於判定(單憑傳輸層代碼不足以斷定請求未到達交易所).
+**規則**:`@binance/spot`、`@binance/derivatives-trading-usds-futures`、`@binance/common` 跨版升級後,以下六點須成立,且由測試而非人工判定:①`src/` 內全部 `client.restAPI.<方法>(` 站點於已安裝版本皆存在;②站點無一於已安裝版本標 `@deprecated`(現貨 OCO 用 `orderListOco`,不用已棄用之 `orderOco`;WebSocket API 之 `orderListPlace` 本套件不使用);③合約 `allOrders` 之 `symbol` 自 derivatives 38.0.3 起 SDK 不再檢查必填,由 `getBinaClient` 入口保證非空,每次請求皆帶;④回應只依各站所需欄位判定,對未見過之列舉值(如 `CANCEL_ONLY`)與 `null` 欄位不拋錯、不判確定未執行,成交明細之 `commissionAsset` 為 `null` 時回 `''`;⑤`@binance/common` 2.5.2 之 `NetworkError` 多帶 `transportCode`,分類不變(未知、`source:network`),`transportCode` 刻意不用於判定(單憑傳輸層代碼不足以斷定請求未到達交易所);⑥現貨三個下單請求(`newOrder`、`orderListOco`、`orderListOtoco`)送出之參數集與值固定,SDK 升版不得增減或改寫任何一項(含不得多帶 `aboveIcebergQty`、`belowIcebergQty`、`strategyId` 等選填參數).
 
 **理由**:SDK 之列舉皆為純常數(`ExchangeInfoSymbolStatusEnum` 等),不做執行期驗證,新增列舉值不會使 SDK 拋錯,風險在本套件自己之判定;`symbolStatus` 在 spot 為市場資料端點之請求參數,本套件不呼叫;`executionReport.N` 屬 WebSocket 使用者資料串流,本套件不訂閱.故以假伺服器驗「新值或空值出現在本套件讀取之回應」之情形.
 
@@ -261,9 +261,25 @@ git grep -n "formatBinaTime(" -- src                         # 呼叫端 5 處: 
 ```
 git grep -n "restAPI\." -- src                      # 站點全集(測試以同一正則掃描)
 git grep -n "orderOco(\|orderListPlace(\|getIncomeHistory(" -- src   # 應無
+git grep -in "websocket\|websocketAPI\|websocketStreams" -- src      # 應無(本套件只用 REST)
+npm ls @binance/common                              # 各 SDK 實際載入之版本(可能巢狀不同版)
 ```
 
-**升版比對作法**(不入包):`npm pack <套件>@<舊版> --pack-destination ./tmp/<夾>` 後 `tar --force-local -xzf` 解到空夾,以 `diff` 比新舊 `dist/index.mjs`(執行碼差異遠小於型別檔),再比本套件站點之 `XxxRequest`、`XxxResponse` 介面本體.
+**升版比對作法**(不入包):`npm pack <套件>@<舊版> --pack-destination ./tmp/<夾>` 後 `tar --force-local -xzf` 解到空夾,以 `diff` 比新舊 `dist/index.mjs`(執行碼差異遠小於型別檔),再比本套件站點之 `XxxRequest`、`XxxResponse` 介面本體.三個陷阱:①舊版之基準是**升版前實際載入者**,先以 `npm ls @binance/common` 查有無巢狀副本;②`index.d.ts` 內 REST 與 WebSocket 同名型別以 `$1` 之類後綴區分,須由 `restAPI` 類別之方法簽章反查型別名(含後綴),不可直接以方法名拼型別名;③型別沒變不等於行為沒變,另以新舊兩棵相依樹各跑同一批假伺服器情境,比對送出之請求(含標頭)與回傳、錯誤,比對工具先以「多一個請求、少一個情境、改一個數字」驗過.
+
+**2026-12-08 升級至 spot 35.0.1、derivatives 39.0.7、common 2.5.6 之逐項結果**(升版前實際載入:spot 34.1.1、derivatives 39.0.5,兩者各巢狀 common 2.5.4):
+
+| 變更 | 本套件 | 處置 |
+|---|---|---|
+| spot 35.0.0 REST `orderListOco()` 之 `aboveIcebergQty`、`belowIcebergQty` 由 int64 改 float | 用到該方法,不傳此二參數 | 補測試鎖住三個現貨下單請求之參數集與值(⑥) |
+| spot 35.0.0 WebSocket API `orderListPlaceOco()` 同上 | 未用到(無 WebSocket) | 無 |
+| spot 35.0.0 `orderListPlace()` 標 deprecated | 未用到 | 無 |
+| spot 35.0.0 `deleteOpenOrders()`、`newOrder()`、`sorOrder()` 等回應增欄 | 只用到 `newOrder`(回應 +15 選填欄);成功判定只看各站所需欄位 | 補測試:新欄位(含超出安全整數之 int64、零成交帶 `expiryReason`)不影響判定、原樣帶出 |
+| spot 35.0.1、derivatives 39.0.7 只升 common | 用到 | 無 |
+| common 2.5.5 增股票選擇權(`STOCK_OPTIONS_*`)之網址常數,2.5.6 於 WebSocket 類別掛 `error` 監聽(上游修連線失敗時之未處理事件) | 未用到(無 WebSocket;REST 請求路徑之執行碼未變) | 無 |
+| 合約 `NewAlgoOrderTimeInForceEnum` 之 WebSocket 版增 `GTX`、`GTD` | 未用到;REST 版型別未變 | 無 |
+
+本套件呼叫之 REST 方法中,參數或回應型別有變者只有 spot `newOrder` 與 `orderListOco`;合約全部站點未變.`src/` 未改.
 
 **2026-11-09 升級至 spot 34.0.5、derivatives 39.0.2、common 2.5.2 之逐項結果**:
 
@@ -279,7 +295,7 @@ git grep -n "orderOco(\|orderListPlace(\|getIncomeHistory(" -- src   # 應無
 | common 2.5.2 `NetworkError(msg, transportCode)` | 用到(分類);`retries:0` 不受「耗盡改為 `NetworkError`」影響 | 補測試 |
 | derivatives `modifyOrder` 增 `reduceOnly`、`accountTradeList` 文件改為僅可查近 3 個月(原 6 個月)、`getIncomeHistory` 無關 | 未用到 `modifyOrder`;`accountTradeList` 為交易所端限制,本套件不另設範圍 | 記於經驗檔 |
 
-**測試**:`test/api-binaFakeSdkCompat.test.mjs`(①～⑤各有案;站點與棄用掃描器含自測,棄用掃描另斷言 `orderOco` 確被標為棄用以防掃描器失效).
+**測試**:`test/api-binaFakeSdkCompat.test.mjs`(①～⑥各有案;站點與棄用掃描器含自測,棄用掃描另斷言 `orderOco` 確被標為棄用以防掃描器失效;值為 `BigInt` 者以 `assert.ok(a === b, '訊息')` 斷言).
 
 ## R-TEST 測試分層
 
@@ -289,7 +305,7 @@ git grep -n "orderOco(\|orderListPlace(\|getIncomeHistory(" -- src   # 應無
 | 假伺服器 | `test/api-binaFake*.test.mjs`(含 `api-binaFakeSdkCompat.test.mjs`、`api-binaFakeMarketUnits.test.mjs`、`api-binaFakeNoBaseUnit.test.mjs`〔子行程,`test/tools/noBaseUnitRun.mjs`、`noBaseUnitHook.mjs`〕、`api-binaFakeHostTz.test.mjs`〔子行程,`test/tools/hostTzRun.mjs`〕、`api-binaFakeRespTime.test.mjs`、`api-binaFakeExampleHistory.test.mjs`〔子行程實跑範例腳本〕)、`test/tools/binaFakeServer.mjs`(固定埠 8297) | 全部錯誤語意,決定性 | 否(`test/tools/binaNetGuard.mjs` 於網路層攔非 loopback) |
 | 測試端點 | `test/api-binaDemo*.test.mjs` | 真實端點之成功路徑與契約 | 是;**預設略過,`BINA_LIVE_TEST=1` 才跑**;主機白名單、記憶體內抹除正式金鑰、測前測後確認帳戶已清回 |
 
-`package.json` 之 test 字串不變.假伺服器以 `basePath` 導向,不用 `axios.defaults.baseURL`(方案要擋它).`@binance/common` 2.4.5 與 2.5.2 之 `validateTLSUrl` 皆未被 REST 路徑呼叫,http 可用;升版若啟用,改走本機 https.
+`package.json` 之 test 字串不變.假伺服器以 `basePath` 導向,不用 `axios.defaults.baseURL`(方案要擋它).`@binance/common` 2.4.5、2.5.2、2.5.6 之 `validateTLSUrl` 皆未被 REST 路徑呼叫,http 可用;升版若啟用,改走本機 https.
 
 **改動範圍 → 測試檔**:本套件無瀏覽器 e2e;`src/` 任何改動跑全部離線測試.
 

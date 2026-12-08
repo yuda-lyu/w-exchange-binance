@@ -11,7 +11,7 @@ import { blocked, catchErr, mkFake, startFake, stopFake } from './tools/binaFake
 
 
 //SDK 跨主版號升級之相容性(R-SDK): 全部以本機假伺服器或讀檔驗證, 不連外
-//來源: @binance/spot 33.x~34.x、@binance/derivatives-trading-usds-futures 38.x~39.x 之破壞性變更(見各 SDK 之 CHANGELOG)
+//來源: @binance/spot 33.x~35.x、@binance/derivatives-trading-usds-futures 38.x~39.x 之破壞性變更(見各 SDK 之 CHANGELOG)
 describe('SDK 升版相容 (本機假伺服器與讀檔, 不連外)', function() {
 
     before(async () => {
@@ -232,6 +232,117 @@ describe('SDK 升版相容 (本機假伺服器與讀檔, 不連外)', function()
         assert.strictEqual(rs.length, 2)
         assert.deepStrictEqual([rs[0].commission, rs[0].commissionAsset], [0, ''], 'null 幣別應正規化為空字串')
         assert.deepStrictEqual([rs[1].commission, rs[1].commissionAsset], [0.0072, 'USDT'])
+    })
+
+    //---- spot 35.0.0: 回應新增欄位不影響判定; 本套件送出之下單請求不因升版而變 ----
+
+    //spot 35.0.0 於 newOrder 回應型別新增之 15 欄(皆選填), 值取非預設者
+    let FIELDS_SPOT35 = {
+        stopPrice: '2411.10000000',
+        trailingDelta: 35,
+        trailingTime: 1764509493001,
+        icebergQty: '0.00100000',
+        strategyId: 37463720,
+        strategyType: 1000001,
+        preventedMatchId: 7,
+        preventedQuantity: '0.00200000',
+        usedSor: true,
+        workingFloor: 'SOR',
+        pegPriceType: 'PRIMARY_PEG',
+        pegOffsetType: 'PRICE_LEVEL',
+        pegOffsetValue: 5,
+        peggedPrice: '2999.50000000',
+        expiryReason: 'INSUFFICIENT_LIQUIDITY',
+    }
+    let K_OTOCO = 'POST /api/v3/orderList/otoco'
+    let listReply = (n) => ({ reply: ({ p }) => ({ status: 200, body: { orderListId: 9, listClientOrderId: p.get('listClientOrderId'), symbol: 'ETHUSDT', transactionTime: Date.now(), orders: Array.from({ length: n }, (_, i) => ({ orderId: i + 1 })), orderReports: Array.from({ length: n }, (_, i) => ({ orderId: i + 1, status: 'NEW', ...FIELDS_SPOT35 })) } }) })
+
+    it('R-SDK spot 35.0.0 newOrder 回應新增之 15 欄: 照常成功, OCO 數量依成交量, 欄位原樣帶出; OCO/OTOCO 清單回應之 orderReports 帶同名欄亦不影響', async () => {
+        let fx = mkFake()
+        fx.on(K_BUY, [buyReply({ status: 'FILLED', executedQty: '0.006', cummulativeQuoteQty: '18', ...FIELDS_SPOT35 })])
+        fx.on(K_OCO, [listReply(2)])
+        let r = await runMarket(fx, 'sp-n1')
+        assert.strictEqual(Number(r.quantity), 0.006)
+        assert.strictEqual(r.uTradeReal, 18)
+        assert.strictEqual(fx.reqsOf(K_OCO)[0].p.quantity, '0.0060')
+        for (let [k, v] of Object.entries(FIELDS_SPOT35)) {
+            assert.strictEqual(r.resBuy[k], v, `resBuy.${k}`)
+            assert.strictEqual(r.resOco.orderReports[1][k], v, `resOco.orderReports[1].${k}`)
+        }
+
+        let fx2 = mkFake()
+        fx2.on(K_OTOCO, [listReply(3)])
+        let r2 = await webina.opBinaSpotLimit(fx2.st, ott, 'sp-n2', 3000, 10, 0.04, 0.02, opt)
+        assert.strictEqual(String(r2.id), '9')
+        assert.strictEqual(r2.res.orderReports[2].expiryReason, FIELDS_SPOT35.expiryReason)
+    })
+
+    it('R-SDK spot 35.0.0 新增欄位含超出安全整數之 int64(解析為 BigInt)或零成交帶 expiryReason: 判定只看 status 與成交量', async () => {
+        //int64 欄超出安全整數時 SDK 之解析器給 BigInt, 以原始 JSON 字串回應
+        let fx = mkFake()
+        fx.on(K_BUY, [{ reply: ({ p }) => ({ status: 200, body: `{"orderId":1,"clientOrderId":"${p.get('newClientOrderId')}","status":"FILLED","executedQty":"0.006","cummulativeQuoteQty":"18","strategyId":9223372036854775807,"workingFloor":"EXCHANGE"}` }) }])
+        let r = await runMarket(fx, 'sp-n3')
+        //BigInt 之值不放進 strictEqual: 失敗時部分報告器(json)序列化期望值即崩潰, 以 0 結束而無摘要
+        assert.ok(r.resBuy.strategyId === 9223372036854775807n, 'resBuy.strategyId 應原樣帶出超出安全整數之 BigInt')
+        assert.strictEqual(fx.reqsOf(K_OCO)[0].p.quantity, '0.0060')
+
+        let fx2 = mkFake()
+        fx2.on(K_BUY, [buyReply({ status: 'EXPIRED', executedQty: '0.00000000', cummulativeQuoteQty: '0.00000000', ...FIELDS_SPOT35 })])
+        let err = await catchErr(runMarket(fx2, 'sp-n4'))
+        assert.deepStrictEqual([err.outcome, err.execState], ['BUY_ZERO_FILL', 'notExecuted'])
+        assert.strictEqual(err.state.buy.res.expiryReason, FIELDS_SPOT35.expiryReason)
+        assert.strictEqual(fx2.count(K_OCO), 0)
+    })
+
+    it('R-SDK 現貨三個下單請求之參數集與值固定(spot 35.0.0 改 OCO 之 iceberg 兩參數型別, 本套件不傳): SDK 升版不得增減或改寫', async () => {
+        let params = (row) => {
+            let { timestamp, signature, ...rest } = row.p
+            assert.ok(timestamp && signature, '簽章請求須帶 timestamp 與 signature')
+            return rest
+        }
+
+        let fx = mkFake()
+        await runMarket(fx, 'sp-p1')
+        assert.deepStrictEqual(params(fx.reqsOf(K_BUY)[0]), {
+            symbol: 'ETHUSDT', side: 'BUY', type: 'MARKET', quoteOrderQty: '10.00', newClientOrderId: 'sp-p1_BUY', recvWindow: '5000',
+        })
+        assert.deepStrictEqual(params(fx.reqsOf(K_OCO)[0]), {
+            symbol: 'ETHUSDT',
+            side: 'SELL',
+            quantity: '0.0060',
+            listClientOrderId: 'sp-p1_OCO',
+            recvWindow: '5000',
+            aboveType: 'TAKE_PROFIT_LIMIT',
+            abovePrice: '3120.00',
+            aboveStopPrice: '3120.00',
+            aboveTimeInForce: 'GTC',
+            belowType: 'STOP_LOSS',
+            belowStopPrice: '2940.00',
+            belowTimeInForce: 'GTC',
+        })
+
+        let fx2 = mkFake()
+        await webina.opBinaSpotLimit(fx2.st, ott, 'sp-p2', 3000, 10, 0.04, 0.02, opt)
+        assert.deepStrictEqual(params(fx2.reqsOf(K_OTOCO)[0]), {
+            symbol: 'ETHUSDT',
+            listClientOrderId: 'sp-p2_OTOCO',
+            recvWindow: '5000',
+            workingType: 'LIMIT',
+            workingSide: 'BUY',
+            workingPrice: '3000.00',
+            workingQuantity: '0.0033',
+            workingTimeInForce: 'GTC',
+            pendingSide: 'SELL',
+            pendingQuantity: '0.0033',
+            pendingAboveType: 'TAKE_PROFIT_LIMIT',
+            pendingAbovePrice: '3120.00',
+            pendingAboveStopPrice: '3120.00',
+            pendingAboveTimeInForce: 'GTC',
+            pendingBelowType: 'STOP_LOSS_LIMIT',
+            pendingBelowPrice: '2940.00',
+            pendingBelowStopPrice: '2940.00',
+            pendingBelowTimeInForce: 'GTC',
+        })
     })
 
 })

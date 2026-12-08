@@ -56,3 +56,10 @@
 - **algo 單與普通單之 ID 是兩個號段**:歷史回傳之 algo 單 `orderId` 為 `algoId`,觸發後成交之 `orderId` 為 `actualOrderId`;配對夾具要讓 `algoId` 與別筆成交之 `orderId` 同號,且已觸發與未觸發各一張,否則「兩種鍵都映射」之變異存活.
 - **總額斷言對歸錯組不敏感**:舊範例把成交配給錯的 tdid,總淨損益照樣相同(修前即綠);要逐組斷言.
 - **實跑讀設定檔之範例腳本**:`getSettings` 以 cwd 讀 `./settings.json`,以 `test/_tmp/<案>/` 放只含假金鑰之設定當 cwd,另以 `--import test/tools/binaNetGuard.mjs` 擋非本機連線;假伺服器在本程序時要用非同步 `spawn`.
+
+## 2026-12-08 升 spot 35.0.1、derivatives 39.0.7、common 2.5.6
+
+- **SDK 實際載入之 common 不一定是根目錄那一份**:升版前根為 2.5.5,spot 與合約各巢狀 2.5.4,升版後才併為一份;比對基準以 `npm ls @binance/common` 所示者為準.
+- **`index.d.ts` 之 REST 型別常帶 `$1` 後綴,不帶後綴者是 WebSocket 版**:以 `\w+` 取型別名會取到 WebSocket 版而誤報合約 `newAlgoOrder` 有差(實際 REST 版未變).
+- **mocha 之 JSON reporter 遇失敗斷言之實際值與期望值型別不同且其一為 `BigInt` 時自身崩潰**(離開碼 0、無結果檔、無輸出;兩者皆 `BigInt` 則正常),`npm test` 之 spec reporter 正常;值為 `BigInt` 者用 `assert.ok(a === b, '固定訊息')`.
+- **大版號升級而執行碼幾乎未變**:spot 34.1.1 → 35.0.1 之 `dist/index.mjs` 只差版本字串與註解,破壞性變更在型別與文件;型別比對之外以新舊相依樹對拍請求與回傳(30 情境 71 請求,0 差).
