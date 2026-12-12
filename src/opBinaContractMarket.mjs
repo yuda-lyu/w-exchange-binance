@@ -6,8 +6,8 @@ import dig from 'wsemi/src/dig.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import binaInFlight from './binaInFlight.mjs'
-import calcContractQuantity, { checkUTradeNotional } from './calcContractQuantity.mjs'
-import { calcProtectPrice, checkDigits, readOptNum } from './checkOrderParams.mjs'
+import calcContractQuantity, { calcContractQuantityStep, checkUTradeNotional } from './calcContractQuantity.mjs'
+import { calcFloorQtyStep, calcProtectPrice, calcProtectPriceStep, decIsZero, isBelowMinNotional, readOptDigits, readOptNum, readSymbolRule } from './checkOrderParams.mjs'
 import { checkContractBounds, checkContractMaxNotional, checkContractMaxUnits, checkContractRuleBuffer, checkContractUnits, getContractRule, loadBuildBaseUnitNotional, loadCalcBaseUnitQuantity } from './calcContractUnitsQuantity.mjs'
 import callBinaRead from './callBinaRead.mjs'
 import { BinaOpError, classifyBinaErr, sendBina, shapeCode200, shapeEntry, shapeLeverage, shapeMark, shapePositions, toBinanceInfo } from './classifyBinaErr.mjs'
@@ -42,14 +42,16 @@ let REG_TDID = /^[.A-Z:/a-z0-9-]{1,30}$/
  *
  * 本函數依下單金額定量; 依單位數定量(數量 = 單位數 × 交易規則下之最小合法數量)見opBinaContractMarketUnits
  *
- * @param {Object} st 設定物件, digPrice、digContractQuantity須為0~100之有效整數; uTrade(下單金額下限)、notional(最小名義價值)、quantityLow(最小數量)未給(undefined、null、'')不檢, 給了須為有效數字; 無效皆於送任何請求之前拋
+ * 取位為0即拒: 數量(依金額或依單位數)截位後為0 ⇒ NOT_ENTERED(err.state.entry.reason為quantityInvalid); 止盈價或止損價取位後為0 ⇒ NOT_ENTERED(reason為protectPriceInvalid); 皆於進場單之前(標記價等讀取可先於它), 本次不送任何下單請求
+ *
+ * @param {Object} st 設定物件, digPrice、digContractQuantity須為0~100之有效整數(給了opt.symbolRule時可不給, 給了仍須有效); uTrade(下單金額下限)、notional(最小名義價值)、quantityLow(最小數量)未給(undefined、null、'')不檢, 給了須為有效數字; 無效皆於送任何請求之前拋
  * @param {Function} ott 時間函數
  * @param {String} mode 'long'或'short'
  * @param {String} tdid 交易識別字, ^[.A-Z:/a-z0-9-]{1,30}$
- * @param {Number|String} uTrade 下單金額(有效數字), 取至2位小數後不小於0.01, 且不小於st.uTrade、st.notional(有設定者)
- * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25; 止盈價 = (1 ± rTakeProfit) × 標記價(多為+、空為-), 十進位四捨五入至digPrice位
+ * @param {Number|String} uTrade 下單金額(有效數字), 取至2位小數後不小於0.01, 且不小於st.uTrade、st.notional(有設定者)、opt.symbolRule.minNotional(有設定者)
+ * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25; 止盈價 = (1 ± rTakeProfit) × 標記價(多為+、空為-), 十進位四捨五入至digPrice位(給了opt.symbolRule者至tickSize之整數倍)
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15; 止損價 = (1 ∓ rStopLoss) × 標記價, 同上
- * @param {Object} [opt={}] forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs(進場前已超過此毫秒即不送單), onTrace
+ * @param {Object} [opt={}] forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs(進場前已超過此毫秒即不送單), onTrace, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 數量依stepSize之整數倍向下截位、止盈止損價依tickSize之整數倍四捨五入, 全程十進位; minNotional給了時數量 × 標記價不足 ⇒ NOT_ENTERED(reason為notionalInsufficient); 無效即於送任何請求之前以固定訊息拋, 見README)
  * @returns {Promise} resolve成功結果, reject BinaOpError
  */
 let opBinaContractMarket = async(st, ott, mode, tdid, uTrade, rTakeProfit, rStopLoss, opt = {}) => {
@@ -78,6 +80,10 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
     if (typeof tdid !== 'string' || !REG_TDID.test(tdid)) {
         throw new Error(`invalid tdid: must be a string of 1 to 30 characters from A-Z a-z 0-9 . : / -`)
     }
+
+    //symbolRule, 選填之交易規則(R-ORDERPARAM-08), 給了而無效即於送任何請求之前以固定訊息拋; 給了時數量與止盈止損價依stepSize、tickSize之整數倍, st.digXxx不再決定送出之精度
+    let symbolRule = readSymbolRule(get(opt, 'symbolRule', null))
+    let bRule = symbolRule !== null
 
     //check uTrade(依金額定量)或units(依單位數定量, 不使用uTrade與st.uTrade)
     //依金額定量之參數(R-ORDERPARAM): st.uTrade(下單金額下限)、st.notional(最小名義價值)、st.quantityLow(最小數量)未給(undefined、null、'')不檢, 給了須為有效數字, 無效即拋;
@@ -108,6 +114,11 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
 
         //check notional, uTrade須不低於最小名義價值, 於任何API呼叫前先檢
         checkUTradeNotional(uTrade, notional)
+
+        //check symbolRule.minNotional, 下單金額低於者數量 × 標記價必不足, 於任何API呼叫前先檢(取得標記價後另判數量 × 標記價)
+        if (bRule && isBelowMinNotional(symbolRule.minNotional, uTrade, 1)) {
+            throw new Error(`invalid uTrade: must not be less than opt.symbolRule.minNotional`)
+        }
     }
 
     //check rTakeProfit
@@ -122,11 +133,11 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
     }
     rStopLoss = cdbl(rStopLoss)
 
-    //check settings, 位數須為0~100之有效整數(R-ORDERPARAM), 其後只用轉換值
-    let digPrice = checkDigits(get(st, 'digPrice'), 'st.digPrice')
+    //check settings, 位數須為0~100之有效整數(R-ORDERPARAM), 其後只用轉換值; 給了symbolRule時可不給(給了仍須有效)
+    let digPrice = readOptDigits(get(st, 'digPrice'), 'st.digPrice', !bRule)
     let digContractQuantity = null
     if (!byUnits) {
-        digContractQuantity = checkDigits(get(st, 'digContractQuantity'), 'st.digContractQuantity')
+        digContractQuantity = readOptDigits(get(st, 'digContractQuantity'), 'st.digContractQuantity', !bRule)
     }
 
     //依單位數定量: 每單名目之上限(opt.maxNotional, 必給)、單位數之上限(opt.maxUnits)、交易規則(opt.rule, 未給則由st轉成)、緩衝(opt.buffer)與回測套件之兩函數, 皆於任何API呼叫前檢測與載入;
@@ -290,7 +301,8 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
 
         //quantity, 依金額: 向下取整至step, 名義(標記價*數量)不足notional時只補1個step, 不足quantityLow拋錯
         //依單位數: units×q0(標記價), 由calcBaseUnitQuantity求得(數量字串即其quantityStr), uTrade記為計畫名義(數量×標記價, 2位小數), 定量資訊記於unit
-        //下單設定止盈止損價格(USDT): (1 ± 比例) × 標記價, 十進位四捨五入至digPrice位(R-ORDERPARAM-07); 於數量求得後計算(標記價非正數者先由數量之檢測拒)
+        //下單設定止盈止損價格(USDT): (1 ± 比例) × 標記價, 十進位四捨五入至digPrice位(給了symbolRule者至tickSize之整數倍, R-ORDERPARAM-07、08); 於數量求得後計算(標記價非正數者先由數量之檢測拒)
+        //給了symbolRule: 數量取至stepSize之整數倍(依單位數定量者, 由opt.rule求得之數量再向下截至stepSize之整數倍, 截位為0即拒; state.unit仍記規則求得之值), 截位為0者同quantityInvalid
         let quantity = null
         let priceTakeProfit = null
         let priceStopLoss = null
@@ -299,17 +311,35 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
                 let bu = calcBaseUnitQuantity(price, unit.rule, { buffer: unit.buffer, units })
                 Object.assign(unit, { k: bu.k, q0: bu.q0, n0: bu.n0, quantityStr: bu.quantityStr, notional: bu.notional })
                 quantity = bu.quantityStr
+                if (bRule) {
+                    quantity = calcFloorQtyStep(bu.quantityStr, 1, symbolRule.step)
+                    if (decIsZero(quantity)) {
+                        throw new Error(`invalid quantity: must be greater than 0 after truncating to opt.symbolRule.stepSize`)
+                    }
+                }
                 uTrade = dig(bu.notional, 2)
             }
             else {
-                quantity = calcContractQuantity(uTrade, price, digContractQuantity, { quantityLow, notional })
+                quantity = bRule ? calcContractQuantityStep(uTrade, price, symbolRule.step, { quantityLow, notional }) : calcContractQuantity(uTrade, price, digContractQuantity, { quantityLow, notional })
             }
-            priceTakeProfit = calcProtectPrice(rTakeProfit, idir, price, 1, digPrice)
-            priceStopLoss = calcProtectPrice(rStopLoss, -idir, price, 1, digPrice)
+            priceTakeProfit = bRule ? calcProtectPriceStep(rTakeProfit, idir, price, 1, symbolRule.tick) : calcProtectPrice(rTakeProfit, idir, price, 1, digPrice)
+            priceStopLoss = bRule ? calcProtectPriceStep(rStopLoss, -idir, price, 1, symbolRule.tick) : calcProtectPrice(rStopLoss, -idir, price, 1, digPrice)
         }
         catch (err) {
             state.entry.reason = 'quantityInvalid'
             throw notEntered('mark', err)
+        }
+
+        //止盈價或止損價取位後為0(標記價極小或tickSize過大): 保護單之觸發價0必被交易所拒而部位無保護, 故於進場單之前拒(R-ORDERPARAM-08)
+        if (decIsZero(priceTakeProfit) || decIsZero(priceStopLoss)) {
+            state.entry.reason = 'protectPriceInvalid'
+            throw notEntered('mark')
+        }
+
+        //minNotional, 數量 × 標記價不足即拒(恰等於不拒; 交易所對MARKET單以標記價計算, 見calcContractQuantity)
+        if (bRule && isBelowMinNotional(symbolRule.minNotional, quantity, price)) {
+            state.entry.reason = 'notionalInsufficient'
+            throw notEntered('mark')
         }
 
         //依單位數定量之上限: 計畫名義超過opt.maxNotional、數量超過規則之maxQty ⇒ 不送單(計算值見state.unit)

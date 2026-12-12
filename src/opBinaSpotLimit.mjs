@@ -3,7 +3,7 @@ import cdbl from 'wsemi/src/cdbl.mjs'
 import dig from 'wsemi/src/dig.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import { calcFloorQty, calcProtectPrice, checkDigits } from './checkOrderParams.mjs'
+import { calcFloorQty, calcFloorQtyStep, calcProtectPrice, calcProtectPriceStep, calcRoundStep, decIsZero, isBelowMinNotional, readOptDigits, readSymbolRule } from './checkOrderParams.mjs'
 import { sendBina, shapeObj, toBinaOpError } from './classifyBinaErr.mjs'
 import formatBinaTime from './formatBinaTime.mjs'
 import { getBinaSpotClient } from './getBinaClient.mjs'
@@ -19,14 +19,14 @@ let REG_TDID_SPOT = /^[A-Za-z0-9-]{1,30}$/
  * 僅第一階段: 依forTest選端點與金鑰(預設測試端點), 帶自訂ID, 錯誤帶execState; 現貨未實測, 未知回查與冪等規則屬第二階段, 不宣稱與合約同級
  * 狀態未知時拋BinaOpError(err.outcome='OTOCO_FAILED', err.execState='unknown', err.state.listClientOrderId), 呼叫端以該ID自行查清, 不得盲目重送
  *
- * @param {Object} st 設定物件, 用binance.basePathSpot、basePathSpotTest、apiSpot、apiSpotTest; digPrice、digSpotQuantity須為0~100之有效整數(無效即於送任何請求之前拋)
+ * @param {Object} st 設定物件, 用binance.basePathSpot、basePathSpotTest、apiSpot、apiSpotTest; digPrice、digSpotQuantity須為0~100之有效整數(無效即於送任何請求之前拋; 給了opt.symbolRule時可不給, 給了仍須有效)
  * @param {Function} ott 時間函數
  * @param {String} tdid 交易識別字, ^[A-Za-z0-9-]{1,30}$, 實際ID為tdid_OTOCO
- * @param {Number|String} price 限價(有效數字), 取至digPrice位(四捨五入)後須大於0, 否則於送任何請求之前拋; 數量為下單金額 ÷ 限價之十進位截位, 止盈止損價為(1 ± 比例) × 限價之十進位四捨五入
+ * @param {Number|String} price 限價(有效數字), 取至digPrice位(四捨五入; 給了opt.symbolRule者取至tickSize之整數倍)後須大於0, 否則於送任何請求之前拋; 數量為下單金額 ÷ 限價之十進位截位(給了opt.symbolRule者截至stepSize之整數倍), 截位後須大於0, 否則於送任何請求之前拋; 止盈止損價為(1 ± 比例) × 限價之十進位四捨五入(給了opt.symbolRule者取至tickSize之整數倍)
  * @param {Number|String} uTrade 下單金額(有效數字), 不低於6
  * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15
- * @param {Object} [opt={}] forceTest
+ * @param {Object} [opt={}] forceTest, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 價格依tickSize之整數倍四捨五入、數量依stepSize之整數倍向下截位, 全程十進位; minNotional給了時數量 × 限價不足即於送任何請求之前拋; 無效即以固定訊息拋, 見README)
  * @returns {Promise} resolve成功結果, reject BinaOpError
  */
 let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss, opt = {}) => {
@@ -39,18 +39,31 @@ let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss
         throw new Error(`invalid tdid: must be a string of 1 to 30 characters from A-Z a-z 0-9 -`)
     }
 
-    //params, 位數須為0~100之有效整數(R-ORDERPARAM), 於送單前判定, 其後只用轉換值
-    let digPrice = checkDigits(get(st, 'digPrice'), 'st.digPrice')
-    let digSpotQuantity = checkDigits(get(st, 'digSpotQuantity'), 'st.digSpotQuantity')
+    //symbolRule, 選填之交易規則(R-ORDERPARAM-08), 給了而無效即於送任何請求之前以固定訊息拋; 給了時送出之內容依tickSize、stepSize之整數倍, st.digXxx不再決定送出之精度
+    let symbolRule = readSymbolRule(get(opt, 'symbolRule', null))
+    let bRule = symbolRule !== null
+
+    //params, 位數須為0~100之有效整數(R-ORDERPARAM), 於送單前判定, 其後只用轉換值; 給了symbolRule時可不給(給了仍須有效)
+    let digPrice = readOptDigits(get(st, 'digPrice'), 'st.digPrice', !bRule)
+    let digSpotQuantity = readOptDigits(get(st, 'digSpotQuantity'), 'st.digSpotQuantity', !bRule)
 
     //check
     if (!isenum(price) || cdbl(price) <= 0) {
         throw new Error(`invalid price: must be a positive number`)
     }
-    price = cdbl(price)
-    price = dig(price, digPrice)
-    if (!(cdbl(price) > 0)) {
-        throw new Error(`invalid price: must be a positive number after rounding to st.digPrice decimals`)
+    if (bRule) {
+        //限價取至tickSize之整數倍(十進位, 取自輸入原值, 不經浮點), 取位為0即拒
+        price = calcRoundStep(price, symbolRule.tick)
+        if (decIsZero(price)) {
+            throw new Error(`invalid price: must be a positive number after rounding to opt.symbolRule.tickSize`)
+        }
+    }
+    else {
+        price = cdbl(price)
+        price = dig(price, digPrice)
+        if (!(cdbl(price) > 0)) {
+            throw new Error(`invalid price: must be a positive number after rounding to st.digPrice decimals`)
+        }
     }
 
     //check uTrade
@@ -75,19 +88,30 @@ let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss
     //client
     let { client, SYMBOL, recvWindow } = getBinaSpotClient(st, opt)
 
-    //priceTakeProfit, 下單設定止盈價格(USDT): (1 + rTakeProfit) × 限價, 十進位四捨五入至digPrice位(R-ORDERPARAM-07)
-    let priceTakeProfit = calcProtectPrice(rTakeProfit, 1, price, 1, digPrice)
+    //priceTakeProfit, 下單設定止盈價格(USDT): (1 + rTakeProfit) × 限價, 十進位四捨五入至digPrice位(給了symbolRule者至tickSize之整數倍, R-ORDERPARAM-07、08)
+    //止盈止損價恆不為0: 限價取位後 ≥ 1個跳動, 止損比例 < 0.15 故 (1 - r) × 限價 ≥ 0.85個跳動, 四捨五入後 ≥ 1個跳動, 故不另判(R-ORDERPARAM-08)
+    let priceTakeProfit = bRule ? calcProtectPriceStep(rTakeProfit, 1, price, 1, symbolRule.tick) : calcProtectPrice(rTakeProfit, 1, price, 1, digPrice)
     // console.log('priceTakeProfit', priceTakeProfit)
 
     //priceStopLoss, 下單設定止損價格(USDT): (1 - rStopLoss) × 限價, 同上
-    let priceStopLoss = calcProtectPrice(rStopLoss, -1, price, 1, digPrice)
+    let priceStopLoss = bRule ? calcProtectPriceStep(rStopLoss, -1, price, 1, symbolRule.tick) : calcProtectPrice(rStopLoss, -1, price, 1, digPrice)
     // console.log('priceStopLoss', priceStopLoss)
 
     // let mode = 'long'
 
-    //quantity, 須調整至最小購買數量: 下單金額 ÷ 限價, 十進位截位至digSpotQuantity位(商恰落在步長上者不少1個步長, R-ORDERPARAM-07)
-    let quantity = calcFloorQty(uTrade, price, digSpotQuantity)
+    //quantity, 須調整至最小購買數量: 下單金額 ÷ 限價, 十進位截位至digSpotQuantity位(給了symbolRule者至stepSize之整數倍; 商恰落在步長上者不少1個步長, R-ORDERPARAM-07、08)
+    let quantity = bRule ? calcFloorQtyStep(uTrade, price, symbolRule.step) : calcFloorQty(uTrade, price, digSpotQuantity)
     // console.log('quantity', quantity)
+
+    //截位後為0即拒(送出數量0之OTOCO必被交易所拒, 於送任何請求之前拋)
+    if (decIsZero(quantity)) {
+        throw new Error(bRule ? `invalid quantity: must be greater than 0 after truncating to opt.symbolRule.stepSize` : `invalid quantity: must be greater than 0 after truncating to st.digSpotQuantity decimals`)
+    }
+
+    //minNotional, 數量 × 限價不足即拒(恰等於不拒)
+    if (bRule && isBelowMinNotional(symbolRule.minNotional, quantity, price)) {
+        throw new Error(`invalid quantity: price times quantity must not be less than opt.symbolRule.minNotional`)
+    }
 
     //orderListOtoco
     let listClientOrderId = `${tdid}_OTOCO`

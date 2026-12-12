@@ -25,7 +25,8 @@
 | 範例腳本之成交配對(algo 單以 `actualOrderId`) | 已做 | R-EXAMPLE | `test/api-binaFakeExampleHistory.test.mjs` |
 | 歷史查詢起訖之檢測(History、Trades) | 已做(README〈Breaking changes〉已記) | R-INPUT | `test/api-binaFakeTimeRange.test.mjs` |
 | 下單參數於送單前嚴格判定(各下單入口之位數設定限 0～100 之整數;合約市價之 `uTrade` 取至 2 位小數後 ≥ 0.01、`st.uTrade`／`st.notional`／`st.quantityLow` 給了須為有效數字;補掛保護送轉換後之一般十進位;皆於第一個對外請求之前) | 已做(README〈Breaking changes〉已記);只經本機假伺服器 | R-ORDERPARAM(`rulebook_input.md`) | `test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs`、`test/api-binaFakeOrderParams.test.mjs` |
-| 送單之數量與止盈止損價以十進位計算(SpotLimit 之數量與止盈止損價、限價取位後為 0 即拒;SpotMarket 之 OCO 數量與止盈止損價、成交金額非有效數字即 `BUY_UNPROTECTABLE`;Market、MarketUnits 之止盈止損價;`calcContractQuantity` 之放大與格式化;單一實作在 `src/checkOrderParams.mjs`) | 已做(README〈Breaking changes〉已記);只經本機假伺服器;交易規則之精度(exchangeInfo)未接,位數仍取設定(甲/乙/丙待主控裁示) | R-ORDERPARAM-07(`rulebook_input.md`) | `test/api-binaFakeOrderDecimal.test.mjs`、`test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs` |
+| 送單之數量與止盈止損價以十進位計算(SpotLimit 之數量與止盈止損價、限價取位後為 0 即拒;SpotMarket 之 OCO 數量與止盈止損價、成交金額非有效數字即 `BUY_UNPROTECTABLE`;Market、MarketUnits 之止盈止損價;`calcContractQuantity` 之放大與格式化;單一實作在 `src/checkOrderParams.mjs`) | 已做(README〈Breaking changes〉已記);只經本機假伺服器;交易規則之精度(exchangeInfo)本套件不取,由呼叫端以 `opt.symbolRule` 注入(下一列),未給者位數仍取設定 | R-ORDERPARAM-07(`rulebook_input.md`) | `test/api-binaFakeOrderDecimal.test.mjs`、`test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs` |
+| 交易規則注入與取位為 0 即拒(`opt.symbolRule` = `{ tickSize, stepSize, minNotional? }` 之十進位字串或數字:數量向下取至步長整數倍、限價與止盈止損價四捨五入至跳動單位整數倍、`minNotional` 給了則送單前判、無效之 `symbolRule` 於任何請求之前以固定訊息拒;四個下單入口;`getSymbolRuleFromContractInfor` 自 `opBinaContractQuerySymbolInfor` 之回傳導出合約之規則,純函數、不新增請求;SpotLimit 之限價與數量、合約市價與依單位數之數量與止盈止損價取位為 0 皆於進場請求之前拒;SpotMarket 之均價於買入後才知,取位為 0 維持 `BUY_UNPROTECTABLE`) | 已做(README〈Breaking changes〉已記);只經本機假伺服器,未連網;未給 `symbolRule` 者送出內容與修前逐位相同(取位為 0 之拒絕除外);買入前以報價預測之評估見經驗檔,未實作 | R-ORDERPARAM-08(`rulebook_input.md`) | `test/unit-orderSymbolRule.test.mjs`、`test/api-binaFakeSymbolRule.test.mjs`(獨立 BigInt 參照解在 `test/tools/decOracle.mjs`) |
 
 ## 待辦與已知缺口
 
@@ -65,13 +66,16 @@
 - 測試帳戶之 `closePosition` 固定超量異常,來源未明;本套件不用它.
 - 合約 `accountTradeList` 依 SDK 39 文件僅可查近 3 個月(原 6 個月),為交易所端限制,本套件不設範圍,超出者由交易所回覆.
 - `@binance/common` 之 `NetworkError.transportCode`(如 `ECONNREFUSED`)刻意不用於判定:單憑傳輸層代碼不足以斷定請求未到達交易所,錯誤分類維持 `NetworkError` 一律未知.
-- 下單參數(R-ORDERPARAM)之已知限制見 `sgud/rule/rulebook_input.md` R-ORDERPARAM〈已知限制〉:位數上限 100 為格式化之範圍而非交易所之精度(超過交易所精度者由交易所拒;現貨市價於買入後之 OCO、合約市價於進場後之止損止盈因此被拒時部位未受保護)、標記價極小(小於 5e-9)時於標記價之後才失敗、取位之 wsemi `dig` 於位數 ≳ 17 時印出二進位展開之末位(已記回饋)、取位後為 0 之數量或止盈止損價不於送單前拒(既有,待裁示;現貨市價與合約市價者於買入或進場後才被拒而部位未受保護).現貨限價之數量浮點截位(EB-D6)已於排程第 1106 項改為十進位.
+- 下單參數(R-ORDERPARAM)之已知限制見 `sgud/rule/rulebook_input.md` R-ORDERPARAM〈已知限制〉:位數上限 100 為格式化之範圍而非交易所之精度(超過交易所精度者由交易所拒;現貨市價於買入後之 OCO、合約市價於進場後之止損止盈因此被拒時部位未受保護)、標記價極小(小於 5e-9)時於標記價之後才失敗、取位之 wsemi `dig` 於位數 ≳ 17 時印出二進位展開之末位(已記回饋).取位後為 0 之數量或止盈止損價已於排程第 1111 項改為送單前拒(SpotLimit、合約市價、依單位數;現貨市價之均價於買入後才知,仍於買入後歸 `BUY_UNPROTECTABLE`,部位未受保護;帳本已知限制 (6)(7)).現貨限價之數量浮點截位(EB-D6)已於排程第 1106 項改為十進位.
 
-### 待裁示(交易規則之精度)
+### 交易規則之精度(已裁示,排程第 1111 項)
 
-- 位數之來源:甲(維持設定之 0～100)、乙(現貨固定 8 位)、丙(送單前讀 exchangeInfo 之 `stepSize`／`tickSize`,依標的快取、讀不到即不送單)之比較與建議見排程第 1106 項之報告;未裁示前維持甲.
+- 位數之來源:主控裁示由呼叫端以 `opt.symbolRule` 注入(本套件不連 exchangeInfo、不快取);未給者維持位數設定(0～100).合約之規則可由 `getSymbolRuleFromContractInfor(opBinaContractQuerySymbolInfor 之回傳)` 導出,現貨由呼叫端自取.
+- 現貨市價於買入前以報價預測均價而拒(額外請求、價差、誤拒機率之比較)已評估,未實作,結論見 `sgud/exp/experience.md`(排程第 1111 項);是否實作待使用端需求.
 
 ## 最近一次驗證
+
+2026-12-12 交易規則注入 `opt.symbolRule` 與取位為 0 即拒(排程第 1111 項,R-ORDERPARAM-08;版號未改、未發布):離線全套 502 通過、18 略過(連外)、0 失敗,連跑兩次相同(基準 457 通過,略過名單相同;新增 45 案);新增兩檔 45 案於 1.0.95 鏡像上 43 紅 2 綠(綠者為行為保持之對照與變異補案);未給 `symbolRule` 時送出內容前後對拍 937 情境,非預期差異 0、新版對獨立 BigInt oracle 不符 0、取位為 0 之預期新拒收 13 項(對拍工具自驗:多一請求、少一請求、改一個數字皆判得);`jsdoc` 依 `script.txt` 實跑離開碼 0;變異於 583 個候選中取樣 150 項(種子 954)殺 138、存活 11、逾時 1:缺口補案 5 項(重跑殺 5/5,基準 130 案全綠)、等價 7 項附對拍與必不同之對照變異;獨立唯讀外審 5 條(屬實 3、部分屬實 1、誤報 1),據以補測試與改 README;未取樣之 433 個變異候選未跑;另一種配置(發布包解開目錄)之全套未跑;`dist/` 未重建.
 
 2026-12-12 規則帳本拆檔與送單之數量、止盈止損價改十進位(排程第 1106 項,EB-D6 與同類;R-ORDERPARAM-07;版號未改、未發布):帳本拆為索引加 5 分冊,機械驗證原檔非空行 256 全數逐字出現、節集合相同(驗證工具自檢 6/6);新測試於修前(HEAD 鏡像)紅 12 案;送出內容對拍 888 情境(隨機 860 個 0 差,界上固定 28 個中 27 個為預期之修正),新版對獨立 BigInt 參照解 0 不符;`calcContractQuantity` 逐區間各 5 萬筆比對只差位數 16～20 之二進位殘值;離線全套 456 通過、18 略過(連外)、0 失敗,連跑兩次相同(改前 444,略過名單相同);變異 197 項殺 182、存活 15,其中 6 項為缺口已補案(重跑殺 6/6)、9 項等價(函數層與呼叫層對拍差異 0,附正對照);補案後全套 457 通過、18 略過、0 失敗,連跑兩次相同;獨立唯讀外審 9 條(屬實 8、部分屬實 1),據以改 README、帳本與經驗,取位後為 0 不拒之兩條記於帳本已知限制 (6)、待裁示;另一種配置(發布包解開目錄)之全套未跑;`dist/` 未重建.
 

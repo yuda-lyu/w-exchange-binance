@@ -1,6 +1,6 @@
 import get from 'lodash-es/get.js'
 import isenum from 'wsemi/src/isenum.mjs'
-import { DEC_ONE, checkDigits, decDivInt, decOf, decStr, readOptNum, toPlainNum } from './checkOrderParams.mjs'
+import { DEC_ONE, checkDigits, decDivInt, decGt, decMul, decOf, decStr, readOptNum, toPlainNum } from './checkOrderParams.mjs'
 
 
 //數字轉為放大1e8之BigInt整數, 供整數運算避免浮點誤差(標記價API回傳至多8位小數); 以十進位定點放大, 逾8位小數者第8位四捨五入(恰為半數者進位), 不經浮點之乘法
@@ -95,5 +95,58 @@ let calcContractQuantity = (uTrade, price, digContractQuantity, opt = {}) => {
 }
 
 
-export { checkUTradeNotional }
+//依下單金額與價格計算合約下單數量之步長版(opt.symbolRule給了時, R-ORDERPARAM-08), 回傳以步長之小數位數格式化之字串
+//同calcContractQuantity之參數判定、門檻(quantityLow、notional)與補1個step之規則, 差別只在數量取交易所之步長(非10冪亦可: step為readSymbolRule之step{m,s}), 不再取digContractQuantity;
+//金額、價格、名義價值以十進位精確計算(不經1e8之放大取位, 標記價至多8位小數時與位數寫法逐位相同)
+let calcContractQuantityStep = (uTrade, price, step, opt = {}) => {
+
+    //check
+    if (!isenum(uTrade, { gt: 0 })) {
+        throw new Error(`invalid uTrade: must be a positive number`)
+    }
+    if (!isenum(price, { gt: 0 })) {
+        throw new Error(`invalid price: must be a positive number`)
+    }
+
+    //quantityLow, notional, 未給則不檢(null)
+    let quantityLow = readOptNum(get(opt, 'quantityLow'), 'opt.quantityLow')
+    let notional = readOptNum(get(opt, 'notional'), 'opt.notional')
+
+    //check
+    checkUTradeNotional(Number(uTrade), notional)
+
+    //步數k = floor(uTrade ÷ price ÷ step), 十進位截位
+    let U = decOf(toPlainNum(uTrade))
+    let P = decOf(toPlainNum(price))
+    let k = decDivInt(U, decMul(P, step), 0, false)
+    let toQuantity = (kk) => decStr(kk * step.m, step.s)
+    let quantity = toQuantity(k)
+
+    //check quantityLow, 不足則拋錯不補量
+    if (quantityLow !== null && Number(quantity) < quantityLow) {
+        throw new Error(`invalid quantity: must not be less than quantityLow`)
+    }
+    if (k <= BigInt(0)) {
+        throw new Error(`invalid quantity: must be greater than 0`)
+    }
+
+    //補量, 名義 < notional 時只補1個step
+    if (hasNotional(notional)) {
+        let N = decOf(toPlainNum(notional))
+        let short = (kk) => decGt(N, decMul(decMul({ m: kk, s: 0 }, step), P))
+        if (short(k)) {
+            k = k + BigInt(1)
+            quantity = toQuantity(k)
+        }
+        //補1個step後必滿足, 此處防呆避免送出必被拒之單
+        if (short(k)) {
+            throw new Error(`invalid quantity: price times quantity must not be less than notional`)
+        }
+    }
+
+    return quantity
+}
+
+
+export { checkUTradeNotional, calcContractQuantityStep }
 export default calcContractQuantity

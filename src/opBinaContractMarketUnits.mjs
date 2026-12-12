@@ -22,16 +22,19 @@ import { runContractMarket } from './opBinaContractMarket.mjs'
  * err.state.unit與成功回傳之unit記本次之定量資訊: { units, rule, buffer, maxNotional, maxUnits, k, q0, n0, quantityStr, notional }(未及定量者k以下為null)
  * 只支援雙向持倉(進場帶positionSide, 同opBinaContractMarket); 所需保證金隨單位數與價格而變, 呼叫端估本金時以units × q0 × 標記價之近期高值計
  *
+ * 給了opt.symbolRule時(R-ORDERPARAM-08): 止盈止損價依tickSize之整數倍取位; 數量仍由opt.rule求得, 再向下截至stepSize之整數倍(stepSize與規則之stepSize相同者逐位不變, 較大者數量變小且units × 最小合法數量之語意不再成立, 截位為0 ⇒ NOT_ENTERED, entry.reason為quantityInvalid; err.state.unit仍記規則求得之值); minNotional給了時數量 × 標記價不足 ⇒ NOT_ENTERED(entry.reason為notionalInsufficient)
+ * 未給symbolRule時止盈價或止損價取位後為0 ⇒ NOT_ENTERED(entry.reason為protectPriceInvalid), 同opBinaContractMarket
+ *
  * 成功回傳之欄位同opBinaContractMarket, 末尾另帶units與unit; 其中uTrade為計畫名義(數量 × 標記價, 2位小數; 部分成交而成功回傳時仍為全量之計畫值, 實際以uTradeReal為準), opBinaContractMarket之uTrade則為輸入之下單金額
  *
- * @param {Object} st 設定物件, digPrice須為0~100之有效整數(無效即於送任何請求之前拋)
+ * @param {Object} st 設定物件, digPrice須為0~100之有效整數(無效即於送任何請求之前拋; 給了opt.symbolRule時可不給, 給了仍須有效)
  * @param {Function} ott 時間函數
  * @param {String} mode 'long'或'short'
  * @param {String} tdid 交易識別字, ^[.A-Z:/a-z0-9-]{1,30}$
  * @param {Number|String} units 單位數, 有效整數(數字或數字字串)且大於等於1
- * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25; 止盈止損價之算法同opBinaContractMarket(十進位四捨五入至digPrice位)
+ * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25; 止盈止損價之算法同opBinaContractMarket(十進位四捨五入至digPrice位; 給了opt.symbolRule者至tickSize之整數倍)
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15
- * @param {Object} opt maxNotional(必給)、maxUnits、rule(交易規則, 預設由st轉成)、buffer(名義門檻之緩衝比例, 有效數字且介於0與1, 預設BUFFER_DEFAULT即0.1), 其餘同opBinaContractMarket(forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs, onTrace)
+ * @param {Object} opt maxNotional(必給)、maxUnits、rule(交易規則, 預設由st轉成)、buffer(名義門檻之緩衝比例, 有效數字且介於0與1, 預設BUFFER_DEFAULT即0.1)、symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 見上與README), 其餘同opBinaContractMarket(forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs, onTrace)
  * @returns {Promise} resolve成功結果, reject BinaOpError
  */
 let opBinaContractMarketUnits = async(st, ott, mode, tdid, units, rTakeProfit, rStopLoss, opt = {}) => {

@@ -177,4 +177,138 @@ let calcFloorQty = (num, den, d) => decStr(decDivInt(decOfNum(num), decOfNum(den
 let calcProtectPrice = (r, sign, num, den, d) => decStr(decDivInt(decMul(decAdd1(decOfNum(r), sign), decOfNum(num)), decOfNum(den), d, true), d)
 
 
-export { DIG_MIN, DIG_MAX, checkDigits, readOptNum, toPlainNum, DEC_ONE, decOf, decMul, decAdd1, decGt, decDivInt, decStr, calcFloorQty, calcProtectPrice }
+/**
+ * 判定十進位定點字串(一般十進位寫法, 如decStr、calcFloorQty之回傳)是否為0: 以字串判定(不含1~9即為0), 不經浮點(極小之非0值仍非0)
+ *
+ * @param {String} s 一般十進位字串
+ * @returns {Boolean} 回傳是否為0
+ */
+let decIsZero = (s) => !/[1-9]/.test(s)
+
+
+//十進位定點去小數尾端之0(整數部分不動): 0.0100 → 0.01, 1.00 → 1, 100 → 100
+let decTrim = (a) => {
+    let m = a.m
+    let s = a.s
+    while (s > 0 && m % BigInt(10) === BigInt(0)) {
+        m = m / BigInt(10)
+        s = s - 1
+    }
+    return { m, s }
+}
+
+
+/**
+ * 讀選填之opt.symbolRule(呼叫端注入之交易規則, 與交易所filters同語意): 未給(undefined、null)回null; 給了須為物件且
+ *   tickSize(價格跳動單位, PRICE_FILTER.tickSize)與stepSize(數量步長, LOT_SIZE或MARKET_LOT_SIZE之stepSize)為大於0之有效數字(wsemi之isenum判定: 數字或十進位字串; 指數形依toPlainNum展開, 與送單之數值同一語意),
+ *   minNotional(最小名義價值)未給(undefined、null)為null, 給了須為非負之有效數字(0表不限); 其餘欄位忽略; 無效即拋(訊息固定, 不回顯值, 讀取即拋錯之物件亦以固定訊息拒)
+ * 各欄只讀取一次(檢測之值即使用之值); 回傳之tick、step已去小數尾端之0(0.0100與0.01同), 供步長倍數之取位(送出之字串以步長之小數位數格式化)
+ *
+ * @param {*} v opt.symbolRule
+ * @param {String} [name='opt.symbolRule'] 參數名, 用於訊息
+ * @returns {Object|null} 回傳{tick,step,minNotional}(十進位定點{m,s}, minNotional未給為null), 未給為null
+ */
+let readSymbolRule = (v, name = 'opt.symbolRule') => {
+    if (v === undefined || v === null) {
+        return null
+    }
+    let o = null
+    try {
+        if (typeof v === 'object' && !Array.isArray(v)) {
+            o = { tickSize: v.tickSize, stepSize: v.stepSize, minNotional: v.minNotional }
+        }
+    }
+    catch (err) {
+        o = null
+    }
+    if (o === null) {
+        throw new Error(`invalid ${name}: must be an object`)
+    }
+    if (!isenum(o.tickSize, { gt: 0 })) {
+        throw new Error(`invalid ${name}.tickSize: must be a positive number`)
+    }
+    if (!isenum(o.stepSize, { gt: 0 })) {
+        throw new Error(`invalid ${name}.stepSize: must be a positive number`)
+    }
+    let bMin = !(o.minNotional === undefined || o.minNotional === null)
+    if (bMin && !isenum(o.minNotional, { min: 0 })) {
+        throw new Error(`invalid ${name}.minNotional: must be a non-negative number`)
+    }
+    return {
+        tick: decTrim(decOfNum(o.tickSize)),
+        step: decTrim(decOfNum(o.stepSize)),
+        minNotional: bMin ? decOfNum(o.minNotional) : null,
+    }
+}
+
+
+/**
+ * 讀選填之位數設定(opt.symbolRule給了時, st.digXxx不再決定送出之精度而可不給): bNeed為true時同checkDigits(必給); 為false時未給(undefined、null、'')回null, 給了仍須為0~100之有效整數(給了而無效即拒, 不因不使用而放過)
+ *
+ * @param {*} v 輸入位數
+ * @param {String} name 參數名, 用於訊息
+ * @param {Boolean} bNeed 是否必給
+ * @returns {Number|null} 回傳位數, 未給為null
+ */
+let readOptDigits = (v, name, bNeed) => {
+    if (!bNeed && (v === undefined || v === null || v === '')) {
+        return null
+    }
+    return checkDigits(v, name)
+}
+
+
+//步長之整數倍(R-ORDERPARAM-08): 值 = 步數 × step; a ÷ b 之步數為 a ÷ (b × step) 取整(截位或四捨五入), 沿用decDivInt(位數取0)
+let decStepK = (a, b, step, bHalfUp) => decDivInt(a, decMul(b, step), 0, bHalfUp)
+
+
+//步數k轉步長之整數倍之定點字串(小數位數同step), 如k為3、step為0.25得'0.75'
+let decStepStr = (k, step) => decStr(k * step.m, step.s)
+
+
+/**
+ * 送單之數量(步長版): num ÷ den 向下取整至step之整數倍(十進位截位, 商恰落在步長上者不少1個步長), 回以step之小數位數格式化之定點字串; num、den須為已通過isenum之非負數, den為0拋RangeError
+ *
+ * @param {Number|String} num 被除數(如下單金額、成交量)
+ * @param {Number|String} den 除數(如限價; 不需相除者給1)
+ * @param {Object} step 步長{m,s}, 取自readSymbolRule之step
+ * @returns {String} 回傳數量字串
+ */
+let calcFloorQtyStep = (num, den, step) => decStepStr(decStepK(decOfNum(num), decOfNum(den), step, false), step)
+
+
+/**
+ * 送單之價格(跳動版): v 四捨五入至tick之整數倍(十進位, 恰為半數者進位), 回以tick之小數位數格式化之定點字串; v須為已通過isenum之非負數
+ *
+ * @param {Number|String} v 價格
+ * @param {Object} tick 跳動單位{m,s}, 取自readSymbolRule之tick
+ * @returns {String} 回傳價格字串
+ */
+let calcRoundStep = (v, tick) => decStepStr(decStepK(decOfNum(v), DEC_ONE, tick, true), tick)
+
+
+/**
+ * 送單之止盈止損價(跳動版): (1 + sign × r) × num ÷ den 四捨五入至tick之整數倍(十進位, 恰為半數者進位), 回以tick之小數位數格式化之定點字串; r須已檢測為0 < r < 1
+ *
+ * @param {Number|String} r 止盈或止損比例
+ * @param {Number} sign 1(價格上方)或-1(價格下方)
+ * @param {Number|String} num 被除數(如價格、成交金額)
+ * @param {Number|String} den 除數(如成交量; 不需相除者給1)
+ * @param {Object} tick 跳動單位{m,s}, 取自readSymbolRule之tick
+ * @returns {String} 回傳價格字串
+ */
+let calcProtectPriceStep = (r, sign, num, den, tick) => decStepStr(decStepK(decMul(decAdd1(decOfNum(r), sign), decOfNum(num)), decOfNum(den), tick, true), tick)
+
+
+/**
+ * 數量 × 價格是否小於最小名義價值(十進位精確比較, 恰等於者不算不足); minNotional為null(未給)回false
+ *
+ * @param {Object|null} minNotional 最小名義價值{m,s}, 取自readSymbolRule之minNotional
+ * @param {Number|String} qty 數量(已通過isenum)
+ * @param {Number|String} price 價格(已通過isenum)
+ * @returns {Boolean} 回傳是否不足
+ */
+let isBelowMinNotional = (minNotional, qty, price) => minNotional !== null && decGt(minNotional, decMul(decOfNum(qty), decOfNum(price)))
+
+
+export { DIG_MIN, DIG_MAX, checkDigits, readOptNum, toPlainNum, DEC_ONE, decOf, decMul, decAdd1, decGt, decDivInt, decStr, calcFloorQty, calcProtectPrice, decIsZero, readSymbolRule, readOptDigits, calcFloorQtyStep, calcRoundStep, calcProtectPriceStep, isBelowMinNotional }

@@ -124,12 +124,22 @@ describe('下單參數於送單前判定 (本機假伺服器)', function() {
     })
 
     it('EB-D1 現貨限價: 有效位數之數量與價格(修前修後相同)', async () => {
-        for (let [dq, dp, eq, ep] of [[4, 2, '0.0033', '3000.00'], ['4', '2', '0.0033', '3000.00'], [0, 0, '0', '3000'], [8, 8, '0.00333333', '3000.00000000']]) {
+        for (let [dq, dp, eq, ep] of [[4, 2, '0.0033', '3000.00'], ['4', '2', '0.0033', '3000.00'], [8, 8, '0.00333333', '3000.00000000']]) {
             let fx = mkFake({ digSpotQuantity: dq, digPrice: dp })
             await runSpotLimit(fx)
             let p = fx.reqsOf(K_OTOCO)[0].p
             assert.deepStrictEqual([p.workingQuantity, p.pendingQuantity, p.workingPrice], [eq, eq, ep], `dq=${show(dq)} dp=${show(dp)}`)
         }
+        //位數0: 數量與價格取至整數(價格3、金額10 ⇒ 數量3.33 截為3)
+        let fx0 = mkFake({ digSpotQuantity: 0, digPrice: 0 })
+        await webina.opBinaSpotLimit(fx0.st, ott, 'sp-op', 3, 10, 0.04, 0.02, opt)
+        let p0 = fx0.reqsOf(K_OTOCO)[0].p
+        assert.deepStrictEqual([p0.workingQuantity, p0.pendingQuantity, p0.workingPrice], ['3', '3', '3'])
+        //位數0而數量取位後為0(金額10、價格3000 ⇒ 0.0033 截為0): 排程第1111項(規則8)起於送單前拒; 修前送出數量'0'之OTOCO
+        let fxz = mkFake({ digSpotQuantity: 0, digPrice: 0 })
+        let errz = await catchErr(runSpotLimit(fxz))
+        assert.strictEqual(errz.message, 'invalid quantity: must be greater than 0 after truncating to st.digSpotQuantity decimals')
+        assert.strictEqual(fxz.reqs.length, 0)
         let fx = mkFake({ digSpotQuantity: 100, digPrice: 100 })
         await runSpotLimit(fx)
         let p = fx.reqsOf(K_OTOCO)[0].p

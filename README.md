@@ -53,6 +53,7 @@ A wrapper for binance.
 | checkContractBounds | calcBaseUnitQuantity, rule, buffer, units, maxNotional | 與價格無關之上限之下界(送單前): 對任何價格, 每單位之名義 ≥ minNotional×(1+buffer)、數量 ≥ ⌈minQty÷stepSize⌉×stepSize |
 | getContractRule | st | 由設定物件取合約之交易規則, 供以單位數定量之用 |
 | getContractRuleFromSymbol | symb | 由交易所之商品資訊(opBinaContractQuerySymbolInfor之回傳)取市價單之交易規則, 供以單位數定量之用 |
+| getSymbolRuleFromContractInfor | symb | 由交易所之商品資訊(opBinaContractQuerySymbolInfor之回傳)取opt.symbolRule(opBinaContractMarket與opBinaContractMarketUnits之選項: 送出之數量與價格依交易所之步長與跳動單位取位), 純函數(不請求) |
 | calcContractUnitsQuantity | price, rule, [opt] | 以單位數計算合約下單數量: 數量 = units × 基礎單位數量q0(price) |
 
 <!-- wpt:api:end -->
@@ -208,6 +209,10 @@ import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 | `opBinaSpotMarket` 之 OCO 數量 | 成交量 `executedQty` 非一般十進位寫法(`'2.9e-1'`、`'+0.29'`、`'.29'`、`'1.15E0'`)時退回浮點截位而少 1 個步長(`0.28`、`1.14`);前導 0(`'00.29'`)原樣送 | 一律十進位截位(`0.29`、`1.15`);前導 0 正規化(`'00.29'` 送 `0.29`);一般寫法者不變 | 無 |
 | `opBinaSpotMarket` 之成交金額 `cummulativeQuoteQty` 非有效數字(`'0x10'`、`'Infinity'`) | 照掛 OCO(`'0x10'` 當 16 算止盈止損價;`'Infinity'` 送空字串之價格) | 不掛 OCO,拋 `BUY_UNPROTECTABLE`(`execState:'executed'`);缺欄者前後相同(皆 `BUY_UNPROTECTABLE`) | 已處理 `BUY_UNPROTECTABLE` 者無 |
 | `opBinaContractMarket` 依金額定量之數量(`calcContractQuantity`) | 金額、價格以 `Math.round(Number(v) × 1e8)` 放大,逾約 3.36e7 者偶差 1 而少 1 個步長(`uTrade` 73661136.32、價格 2、2 位得 `36830568.15`);`digContractQuantity` 逾約 15 時為二進位展開之殘值(10 ÷ 3、20 位得 `3.33333333333333303727`);金額或價格逾約 1.8e300 時於本機拋 `RangeError`(`NOT_ENTERED`、`entry.reason:'quantityInvalid'`) | 十進位放大與格式化(`36830568.16`、`3.33333333333333333333`);逾 8 位小數者仍於第 8 位四捨五入(同舊);金額逾約 1.8e300 者照算(數量逾交易所上限者由交易所拒),價格逾之者數量為 0 而於本機拒(未設 `quantityLow` 者為 `invalid quantity: must be greater than 0`,有設者先以 `invalid quantity: must not be less than quantityLow` 拒) | 無 |
+| 新增選項 `opt.symbolRule`(`opBinaSpotLimit`、`opBinaSpotMarket`、`opBinaContractMarket`、`opBinaContractMarketUnits`) | 無此選項;送出之數量與價格之精度只取 `st.digXxx`(10 之負冪) | 選填;給了則數量依 `stepSize` 之整數倍向下截位、價格依 `tickSize` 之整數倍四捨五入、`minNotional` 給了而不足即拒,全程十進位,見〈交易規則取位〉;給了時 `st.digXxx` 可不給.**未給(`undefined`、`null`)之行為與送出之內容不變**(除下三列之取位為 0 拒收) | 無(選用);給了而無效即於送任何請求之前以固定訊息拋 |
+| 取位後為 0 之數量:`opBinaSpotLimit` | 照送數量 `0.00` 之 OTOCO(`price` 10000、`uTrade` 6、`digSpotQuantity` 2),本機假伺服器照收,交易所依規則必拒 | 送任何請求之前拋 `invalid quantity: must be greater than 0 after truncating to st.digSpotQuantity decimals`(給了 `opt.symbolRule` 者為 `… to opt.symbolRule.stepSize`);恰為一個步長者照送 | 無(原即無法成交) |
+| 取位後為 0 之止盈止損價:`opBinaSpotMarket` | 照掛價格 `0.00` 之 OCO(均價 0.0049、2 位:止損價取位為 0) | 不掛 OCO,拋 `BUY_UNPROTECTABLE`(`execState:'executed'`,`err.state.buy` 帶買入資訊):均價於買入後才知,買入前無法拒;恰進位為一個跳動者照掛 | 已處理 `BUY_UNPROTECTABLE` 者無;買入後之持有須自行處理 |
+| 取位後為 0 之止盈止損價:`opBinaContractMarket`、`opBinaContractMarketUnits` | 照進場,再送觸發價 `0.00` 之保護單(標記價 0.0049、2 位:多單止損價取位為 0;依交易所規則必被拒而部位無保護,屬推論,未於正式端點驗證) | 進場單之前拒:`NOT_ENTERED`(`err.state.stage:'mark'`、`err.state.entry.reason:'protectPriceInvalid'`),只送出讀取類請求(標記價等);恰進位為一個跳動者照常 | 無(原即部位無保護);新增 `entry.reason` 值 `protectPriceInvalid`、`notionalInsufficient`(後者僅給了 `opt.symbolRule.minNotional` 時) |
 固定設定:全部 client `timeout:3000`(暫定,單一常數 `BINA_TIMEOUT_MS`)、`retries:0`、`recvWindow:5000`、每請求新連線且回應後即關(不累積閒置連線).新增對外操作 `opBinaContractPlaceProtection`、`opBinaContractQueryOrderByClientId`.
 
 ### 呼叫端義務(本套件做不到)
@@ -287,6 +292,44 @@ let rule = getContractRuleFromSymbol(symb)
 //標記價2000時: q0 = 0.011(名義22), 3單位送0.033(名義66 ≤ 上限80)
 let res = await webina.opBinaContractMarketUnits(st, ott, 'long', tdid, 3, 0.04, 0.02, { rule, maxNotional: 80 })
 ```
+
+## 交易規則取位(`opt.symbolRule`)
+
+四個下單入口(`opBinaSpotLimit`、`opBinaSpotMarket`、`opBinaContractMarket`、`opBinaContractMarketUnits`)之選填選項 `opt.symbolRule`:由呼叫端注入交易所之交易規則(與 exchangeInfo 之 filters 同語意),使送出之數量與價格取交易所要求之倍數(非 10 之冪者如 `0.25`、`0.5`、`5` 亦可);未給(`undefined`、`null`)則送出之內容與位數寫法(`st.digXxx`,10 之負冪)相同,見〈Breaking changes〉.**本套件不自行向交易所取規則**(不新增請求、不快取):合約可由 `getSymbolRuleFromContractInfor(symb)` 自 `opBinaContractQuerySymbolInfor` 之回傳轉出,現貨由呼叫端自讀(`PRICE_FILTER.tickSize`、`LOT_SIZE.stepSize` 或 `MARKET_LOT_SIZE.stepSize`、`NOTIONAL.minNotional` 或 `MIN_NOTIONAL`)後給.
+
+| 鍵 | 型別 | 用途 |
+|---|---|---|
+| `tickSize` | 必給,大於 0 之有效數字 | 價格跳動單位(`PRICE_FILTER.tickSize`):限價與止盈止損價四捨五入(恰為半數者進位)至其整數倍 |
+| `stepSize` | 必給,大於 0 之有效數字 | 數量步長(`LOT_SIZE`、`MARKET_LOT_SIZE` 之 `stepSize`):數量向下截位至其整數倍(商恰落在步長上者不少 1 個步長) |
+| `minNotional` | 選填(`undefined`、`null` 為未給),非負之有效數字(0 表不限) | 最小名義價值:數量 × 價格不足即拒,恰等於不拒 |
+
+- **數值**:全程十進位(BigInt 定點),不經浮點;`tickSize`、`stepSize`、`minNotional` 收數字或十進位字串(前後空白、`'+0.25'`、`'.5'`、`'5.'` 照收),一般十進位以外之寫法依 `toPlainNum` 展開(值不變):`'1e-8'` 為 `0.00000001`、`'2.5e-3'` 為 `0.0025`、數字 `1e-7`、`1e21` 亦展開為一般十進位;`'0x10'`、`Infinity`、`NaN`、`''`、物件為無效.正負與範圍之判定依 wsemi 之 `isenum`(浮點判定),故指數超出雙精度範圍者(`'1e400'`、`'1e-400'`:上溢,或非零字面值下溢為 0;三個欄位皆然,含 `minNotional`)為無效,範圍內者即使位數極多(如 `'5e-324'`)照收並展開(送出之字串隨步長之位數而極長,由交易所拒).送出之數量與價格以步長、跳動單位之小數位數格式化(`'0.0100'` 同 `'0.01'`;整數倍如 `5` 送 `'1005'` 無小數).
+- **無效即拒**:`opt.symbolRule` 給了而無效(非物件、`tickSize`/`stepSize` 非大於 0 之有效數字、`minNotional` 給了而非非負之有效數字、讀取即拋錯之物件),於**送出任何請求之前**以固定訊息拋,訊息不回顯值:`invalid opt.symbolRule: must be an object`、`invalid opt.symbolRule.tickSize: must be a positive number`、`invalid opt.symbolRule.stepSize: must be a positive number`、`invalid opt.symbolRule.minNotional: must be a non-negative number`;其餘鍵忽略,各鍵只讀一次(檢測之值即使用之值).
+- **位數設定 `st.digXxx`**(`digPrice`、`digSpotQuantity`、`digContractQuantity`):未給 `opt.symbolRule` 者必給、判定同前(0～100 之有效整數);**給了 `opt.symbolRule` 者可不給**(`undefined`、`null`、`''`),此時送出之內容與位數無關(給了有效位數亦不影響);**給了而無效仍於送出任何請求之前拒**(訊息同前:`invalid st.<鍵>: must be an integer from 0 to 100`),不因不使用而放過——判斷是檢測之值即使用之值之延伸:設定若有誤,不讓它隨 `symbolRule` 之有無時有時無地被忽略.
+- **取位為 0 即拒**(與是否給 `symbolRule` 無關,見〈Breaking changes〉):
+
+| 入口 | 數量為 0 | 限價為 0 | 止盈止損價為 0 | `minNotional` 不足 |
+|---|---|---|---|---|
+| `opBinaSpotLimit` | 送任何請求之前拋 `invalid quantity: must be greater than 0 after truncating to opt.symbolRule.stepSize`(位數寫法:`… to st.digSpotQuantity decimals`) | 送任何請求之前拋 `invalid price: must be a positive number after rounding to opt.symbolRule.tickSize`(位數寫法之訊息不變) | 不會發生(限價取位後 ≥ 1 個跳動,止損比例 < 0.15,故止盈止損價 ≥ 0.85 個跳動,四捨五入後 ≥ 1 個跳動),不另判 | 送任何請求之前拋 `invalid quantity: price times quantity must not be less than opt.symbolRule.minNotional`(數量取位後 × 取位後之限價) |
+| `opBinaSpotMarket` | 買入後 `BUY_UNPROTECTABLE`(成交量依 `stepSize` 截位為 0) | 不適用(市價) | 買入後 `BUY_UNPROTECTABLE`,不掛 OCO(均價 = 成交金額 ÷ 成交量,買入前未知) | 買入前:`invalid uTrade: must not be less than opt.symbolRule.minNotional`(市價之名義為下單金額;買入後不以成交量 × 均價重判) |
+| `opBinaContractMarket`、`opBinaContractMarketUnits` | `NOT_ENTERED`(`stage:'mark'`、`entry.reason:'quantityInvalid'`),進場單之前 | 不適用(市價) | `NOT_ENTERED`(`stage:'mark'`、`entry.reason:'protectPriceInvalid'`),進場單之前 | 依金額定量:送任何請求之前判 `uTrade`(`invalid uTrade: must not be less than opt.symbolRule.minNotional`);取得標記價後判數量 × 標記價:`NOT_ENTERED`(`entry.reason:'notionalInsufficient'`),進場單之前;依單位數定量只有後者 |
+
+- **現貨市價之買入後拒**:成交均價於買入後才知,故止盈止損價取位為 0 只能於買入後判定,歸 `BUY_UNPROTECTABLE`(已買入、未掛保護、`execState:'executed'`),**不能於買入前拒**.買入前以報價預測均價之作法(多一次行情請求、報價與成交價之差距使預測可能誤拒或漏拒)本版未做.
+- **依單位數定量**(`opBinaContractMarketUnits`):數量仍由 `opt.rule` 求得(`q0` 之語意不變),再向下截位至 `stepSize` 之整數倍:`stepSize` 與規則之步長相同者逐位不變,較大者數量變小(`units × 最小合法數量` 之語意不再成立,`err.state.unit` 仍記規則求得之值),截位為 0 即 `quantityInvalid`;止盈止損價取 `tickSize`;`minNotional` 以數量 × 標記價判.
+- **依金額定量**(`opBinaContractMarket`):數量由 `calcContractQuantityStep`(`calcContractQuantity` 之步長版,見下)求得:`st.notional`(給了者,不足只補 1 個步長)、`st.quantityLow` 之規則同位數寫法;`opt.symbolRule.minNotional` 不足則拒而不補量(補量語意仍只屬 `st.notional`);下單金額 `uTrade` 須不低於 `minNotional`(與 `st.notional` 對 `uTrade` 之要求同語意,送任何請求之前判,補量後之名義不計入此判定;`st.notional` 設得小於 `minNotional` 者,`uTrade` 介於兩者之間即被拒),取得標記價後再判實際之數量 × 標記價.
+
+`getSymbolRuleFromContractInfor(symb)`(`src/calcContractUnitsQuantity.mjs`,純函數,不請求):由 `opBinaContractQuerySymbolInfor` 之回傳轉出 `{ tickSize, stepSize, minNotional }`:`tickSize` 取 `PRICE_FILTER`、`stepSize` 取 `MARKET_LOT_SIZE`(市價單之數量規則,不取 `LOT_SIZE`,同 `getContractRuleFromSymbol`)、`minNotional` 取 `MIN_NOTIONAL.notional`;值原樣帶出(字串不經浮點);缺 filter 或欄位無效即拋(`invalid symb.filters: must be a non-empty array`、`invalid symb.filters.<filter>.<欄>: must be a positive number`〔`minNotional` 為 `must be a non-negative number`〕,不回顯值).回傳可直接作 `opt.symbolRule`.**不擴充 `getContractRuleFromSymbol`**:其回傳(`{ stepSize, minQty, minNotional, maxQty?, symbol? }`,數值為 Number、`minNotional` 須大於 0)為既有對外形狀且已用於 `opt.rule`,加欄位或改型別皆為破壞性變更,另立新函數則 `opt.rule` 之用法不變.
+
+```alias
+let symb = await webina.opBinaContractQuerySymbolInfor(st, 'ETHUSDT')
+let symbolRule = getSymbolRuleFromContractInfor(symb)
+// symbolRule => { tickSize: '0.01', stepSize: '0.001', minNotional: '20' }
+
+let res = await webina.opBinaContractMarket(st, ott, 'long', tdid, 100, 0.04, 0.02, { symbolRule })
+// 數量取 0.001 之倍數,止盈止損價取 0.01 之倍數;標記價 3000.37 時數量 0.033(100 ÷ 3000.37 = 0.03333…)、止盈 3120.38、止損 2940.36
+```
+
+`calcContractQuantityStep(uTrade, price, step, opt)`(`src/calcContractQuantity.mjs`,內部用):`calcContractQuantity` 之步長版,`step` 為十進位定點 `{ m, s }`;參數判定、`quantityLow`、`notional` 與補 1 個步長之規則同 `calcContractQuantity`,金額、價格與名義以十進位精確計算.
 
 ## Testing
 

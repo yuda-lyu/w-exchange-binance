@@ -266,6 +266,36 @@ let getContractRuleFromSymbol = (symb) => {
 
 
 /**
+ * 由交易所之商品資訊(opBinaContractQuerySymbolInfor之回傳)取opt.symbolRule(opBinaContractMarket與opBinaContractMarketUnits之選項: 送出之數量與價格依交易所之步長與跳動單位取位), 純函數(不請求)
+ *
+ * tickSize取自filters之PRICE_FILTER, stepSize取自MARKET_LOT_SIZE(市價單之數量規則, 不取LOT_SIZE; 與getContractRuleFromSymbol同), minNotional取自MIN_NOTIONAL之notional;
+ * 缺filter或欄位無效(tickSize、stepSize須為大於0之有效數字, notional須為非負之有效數字)即拋(訊息為filter之欄名, 不回顯值), 不改取其他filter; 值原樣帶出(字串不經浮點), 回傳可直接作opt.symbolRule
+ *
+ * @param {Object} symb 商品資訊物件, 需含filters陣列
+ * @returns {Object} 回傳{tickSize,stepSize,minNotional}
+ */
+let getSymbolRuleFromContractInfor = (symb) => {
+    let filters = get(symb, 'filters', null)
+    if (!isearr(filters)) {
+        throw new Error(`invalid symb.filters: must be a non-empty array`)
+    }
+    let tickSize = get(find(filters, { filterType: 'PRICE_FILTER' }), 'tickSize', '')
+    let stepSize = get(find(filters, { filterType: 'MARKET_LOT_SIZE' }), 'stepSize', '')
+    let minNotional = get(find(filters, { filterType: 'MIN_NOTIONAL' }), 'notional', '')
+    if (!isenum(tickSize, { gt: 0 })) {
+        throw new Error(`invalid symb.filters.PRICE_FILTER.tickSize: must be a positive number`)
+    }
+    if (!isenum(stepSize, { gt: 0 })) {
+        throw new Error(`invalid symb.filters.MARKET_LOT_SIZE.stepSize: must be a positive number`)
+    }
+    if (!isenum(minNotional, { min: 0 })) {
+        throw new Error(`invalid symb.filters.MIN_NOTIONAL.notional: must be a non-negative number`)
+    }
+    return { tickSize, stepSize, minNotional }
+}
+
+
+/**
  * 以單位數計算合約下單數量: 數量 = units × 基礎單位數量q0(price)
  *
  * q0 = k × stepSize, k = max(⌈minQty/stepSize⌉, ⌈minNotional×(1+buffer)/(price×stepSize)⌉), 即數量為步長之整數倍、不小於最小數量、名義不低於minNotional×(1+buffer)之最小值
@@ -288,5 +318,5 @@ let calcContractUnitsQuantity = async(price, rule, opt = {}) => {
 }
 
 
-export { loadCalcBaseUnitQuantity, loadBuildBaseUnitNotional, checkContractUnits, checkContractMaxNotional, checkContractMaxUnits, checkContractRuleBuffer, checkContractBounds, getContractRule, getContractRuleFromSymbol }
+export { loadCalcBaseUnitQuantity, loadBuildBaseUnitNotional, checkContractUnits, checkContractMaxNotional, checkContractMaxUnits, checkContractRuleBuffer, checkContractBounds, getContractRule, getContractRuleFromSymbol, getSymbolRuleFromContractInfor }
 export default calcContractUnitsQuantity
