@@ -7,7 +7,7 @@ import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import binaInFlight from './binaInFlight.mjs'
 import calcContractQuantity, { checkUTradeNotional } from './calcContractQuantity.mjs'
-import { checkDigits, readOptNum } from './checkOrderParams.mjs'
+import { calcProtectPrice, checkDigits, readOptNum } from './checkOrderParams.mjs'
 import { checkContractBounds, checkContractMaxNotional, checkContractMaxUnits, checkContractRuleBuffer, checkContractUnits, getContractRule, loadBuildBaseUnitNotional, loadCalcBaseUnitQuantity } from './calcContractUnitsQuantity.mjs'
 import callBinaRead from './callBinaRead.mjs'
 import { BinaOpError, classifyBinaErr, sendBina, shapeCode200, shapeEntry, shapeLeverage, shapeMark, shapePositions, toBinanceInfo } from './classifyBinaErr.mjs'
@@ -47,8 +47,8 @@ let REG_TDID = /^[.A-Z:/a-z0-9-]{1,30}$/
  * @param {String} mode 'long'或'short'
  * @param {String} tdid 交易識別字, ^[.A-Z:/a-z0-9-]{1,30}$
  * @param {Number|String} uTrade 下單金額(有效數字), 取至2位小數後不小於0.01, 且不小於st.uTrade、st.notional(有設定者)
- * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25
- * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15
+ * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25; 止盈價 = (1 ± rTakeProfit) × 標記價(多為+、空為-), 十進位四捨五入至digPrice位
+ * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15; 止損價 = (1 ∓ rStopLoss) × 標記價, 同上
  * @param {Object} [opt={}] forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs(進場前已超過此毫秒即不送單), onTrace
  * @returns {Promise} resolve成功結果, reject BinaOpError
  */
@@ -288,13 +288,12 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
             throw notEntered('mark', err)
         }
 
-        //下單設定止盈止損價格(USDT)
-        let priceTakeProfit = dig((1 + idir * rTakeProfit) * cdbl(price), digPrice)
-        let priceStopLoss = dig((1 - idir * rStopLoss) * cdbl(price), digPrice)
-
         //quantity, 依金額: 向下取整至step, 名義(標記價*數量)不足notional時只補1個step, 不足quantityLow拋錯
         //依單位數: units×q0(標記價), 由calcBaseUnitQuantity求得(數量字串即其quantityStr), uTrade記為計畫名義(數量×標記價, 2位小數), 定量資訊記於unit
+        //下單設定止盈止損價格(USDT): (1 ± 比例) × 標記價, 十進位四捨五入至digPrice位(R-ORDERPARAM-07); 於數量求得後計算(標記價非正數者先由數量之檢測拒)
         let quantity = null
+        let priceTakeProfit = null
+        let priceStopLoss = null
         try {
             if (byUnits) {
                 let bu = calcBaseUnitQuantity(price, unit.rule, { buffer: unit.buffer, units })
@@ -305,6 +304,8 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
             else {
                 quantity = calcContractQuantity(uTrade, price, digContractQuantity, { quantityLow, notional })
             }
+            priceTakeProfit = calcProtectPrice(rTakeProfit, idir, price, 1, digPrice)
+            priceStopLoss = calcProtectPrice(rStopLoss, -idir, price, 1, digPrice)
         }
         catch (err) {
             state.entry.reason = 'quantityInvalid'

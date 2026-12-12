@@ -87,4 +87,94 @@ let toPlainNum = (v) => {
 }
 
 
-export { DIG_MIN, DIG_MAX, checkDigits, readOptNum, toPlainNum }
+//十進位定點(R-ORDERPARAM-07): 值 = m × 10^-s(m為非負BigInt, s為非負整數); 送單之數量與價格、上限之比較一律以此計算, 不經浮點之乘除與捨入
+let DEC_ONE = { m: BigInt(1), s: 0 } //不寫1n: jsdoc(發布流程)對頂層物件字面值做JSON.stringify, 遇BigInt字面值即崩潰
+
+
+/**
+ * 非負之有限數或定點字串轉十進位定點{m,s}, 數字以String之最短表示為準; 帶正負號、空白、省略整數部分、大寫E者拋錯(訊息不回顯值), 送單之值先經toPlainNum
+ *
+ * @param {Number|String} v 輸入值
+ * @returns {Object} 回傳{m,s}
+ */
+let decOf = (v) => {
+    let r = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(v))
+    if (r === null) {
+        throw new Error(`invalid number: must be a non-negative finite decimal`)
+    }
+    let fp = r[2] || ''
+    let ex = r[3] ? parseInt(r[3], 10) : 0
+    let m = BigInt(r[1] + fp)
+    let s = fp.length - ex
+    if (s < 0) {
+        m = m * 10n ** BigInt(-s)
+        s = 0
+    }
+    return { m, s }
+}
+let decMul = (a, b) => ({ m: a.m * b.m, s: a.s + b.s })
+let decAdd1 = (a, sign = 1) => ({ m: 10n ** BigInt(a.s) + BigInt(sign) * a.m, s: a.s }) //1 + sign × a, sign為1或-1, 呼叫端須保證結果非負
+let decGt = (a, b) => a.m * 10n ** BigInt(b.s) > b.m * 10n ** BigInt(a.s)
+
+
+/**
+ * a ÷ b 取至小數第d位之步數(BigInt, 值 = 步數 × 10^-d): 預設向下取整(截位), bHalfUp為true時四捨五入(恰為半數者進位); b為0拋RangeError
+ *
+ * @param {Object} a 被除數{m,s}
+ * @param {Object} b 除數{m,s}
+ * @param {Number} d 小數位數, 須已經checkDigits
+ * @param {Boolean} [bHalfUp=false] 是否四捨五入
+ * @returns {BigInt} 回傳步數
+ */
+let decDivInt = (a, b, d, bHalfUp = false) => {
+    let num = a.m * 10n ** BigInt(b.s + d)
+    let den = b.m * 10n ** BigInt(a.s)
+    if (bHalfUp) {
+        return (num * 2n + den) / (den * 2n)
+    }
+    return num / den
+}
+
+
+/**
+ * 步數k(非負BigInt)轉小數位數為d之定點字串, 如decStr(29n, 2)為'0.29'
+ *
+ * @param {BigInt} k 步數
+ * @param {Number} d 小數位數
+ * @returns {String} 回傳定點字串
+ */
+let decStr = (k, d) => {
+    let s = k.toString().padStart(d + 1, '0')
+    return d > 0 ? `${s.slice(0, s.length - d)}.${s.slice(s.length - d)}` : s
+}
+
+
+//送單之數值(已通過isenum之數字或字串)轉十進位定點
+let decOfNum = (v) => decOf(toPlainNum(v))
+
+
+/**
+ * 送單之數量: num ÷ den 向下取整至小數第d位(十進位截位, 商恰落在步長上者不少1個步長), 回定點字串; num、den須為已通過isenum之非負數, den為0拋RangeError
+ *
+ * @param {Number|String} num 被除數(如下單金額、成交量)
+ * @param {Number|String} den 除數(如限價; 不需相除者給1)
+ * @param {Number} d 數量之小數位數, 須已經checkDigits
+ * @returns {String} 回傳數量字串
+ */
+let calcFloorQty = (num, den, d) => decStr(decDivInt(decOfNum(num), decOfNum(den), d, false), d)
+
+
+/**
+ * 送單之止盈止損價: (1 + sign × r) × num ÷ den 四捨五入至小數第d位(十進位, 恰為半數者進位), 回定點字串; r須已檢測為0 < r < 1
+ *
+ * @param {Number|String} r 止盈或止損比例
+ * @param {Number} sign 1(價格上方)或-1(價格下方)
+ * @param {Number|String} num 被除數(如價格、成交金額)
+ * @param {Number|String} den 除數(如成交量; 不需相除者給1)
+ * @param {Number} d 價格之小數位數, 須已經checkDigits
+ * @returns {String} 回傳價格字串
+ */
+let calcProtectPrice = (r, sign, num, den, d) => decStr(decDivInt(decMul(decAdd1(decOfNum(r), sign), decOfNum(num)), decOfNum(den), d, true), d)
+
+
+export { DIG_MIN, DIG_MAX, checkDigits, readOptNum, toPlainNum, DEC_ONE, decOf, decMul, decAdd1, decGt, decDivInt, decStr, calcFloorQty, calcProtectPrice }

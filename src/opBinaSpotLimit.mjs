@@ -3,7 +3,7 @@ import cdbl from 'wsemi/src/cdbl.mjs'
 import dig from 'wsemi/src/dig.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import { checkDigits } from './checkOrderParams.mjs'
+import { calcFloorQty, calcProtectPrice, checkDigits } from './checkOrderParams.mjs'
 import { sendBina, shapeObj, toBinaOpError } from './classifyBinaErr.mjs'
 import formatBinaTime from './formatBinaTime.mjs'
 import { getBinaSpotClient } from './getBinaClient.mjs'
@@ -22,7 +22,7 @@ let REG_TDID_SPOT = /^[A-Za-z0-9-]{1,30}$/
  * @param {Object} st 設定物件, 用binance.basePathSpot、basePathSpotTest、apiSpot、apiSpotTest; digPrice、digSpotQuantity須為0~100之有效整數(無效即於送任何請求之前拋)
  * @param {Function} ott 時間函數
  * @param {String} tdid 交易識別字, ^[A-Za-z0-9-]{1,30}$, 實際ID為tdid_OTOCO
- * @param {Number|String} price 限價(有效數字)
+ * @param {Number|String} price 限價(有效數字), 取至digPrice位(四捨五入)後須大於0, 否則於送任何請求之前拋; 數量為下單金額 ÷ 限價之十進位截位, 止盈止損價為(1 ± 比例) × 限價之十進位四捨五入
  * @param {Number|String} uTrade 下單金額(有效數字), 不低於6
  * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15
@@ -49,6 +49,9 @@ let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss
     }
     price = cdbl(price)
     price = dig(price, digPrice)
+    if (!(cdbl(price) > 0)) {
+        throw new Error(`invalid price: must be a positive number after rounding to st.digPrice decimals`)
+    }
 
     //check uTrade
     if (!isenum(uTrade) || cdbl(uTrade) < 6) {
@@ -72,23 +75,18 @@ let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss
     //client
     let { client, SYMBOL, recvWindow } = getBinaSpotClient(st, opt)
 
-    //priceTakeProfit
-    let priceTakeProfit = (1 + rTakeProfit) * cdbl(price) //下單設定止盈價格(USDT)
-    priceTakeProfit = dig(priceTakeProfit, digPrice)
+    //priceTakeProfit, 下單設定止盈價格(USDT): (1 + rTakeProfit) × 限價, 十進位四捨五入至digPrice位(R-ORDERPARAM-07)
+    let priceTakeProfit = calcProtectPrice(rTakeProfit, 1, price, 1, digPrice)
     // console.log('priceTakeProfit', priceTakeProfit)
 
-    //priceStopLoss
-    let priceStopLoss = (1 - rStopLoss) * cdbl(price) //下單設定止損價格(USDT)
-    priceStopLoss = dig(priceStopLoss, digPrice)
+    //priceStopLoss, 下單設定止損價格(USDT): (1 - rStopLoss) × 限價, 同上
+    let priceStopLoss = calcProtectPrice(rStopLoss, -1, price, 1, digPrice)
     // console.log('priceStopLoss', priceStopLoss)
 
     // let mode = 'long'
 
-    //quantity, 須調整至最小購買數量
-    //須用10**x次方而非10^x: JS的^是XOR會把quantity數量級錯位(例:0.009變3顆), 下一行dig只截位數救不了
-    let quantity = cdbl(uTrade) / cdbl(price)
-    quantity = Math.floor(quantity * (10 ** digSpotQuantity)) / (10 ** digSpotQuantity)
-    quantity = dig(quantity, digSpotQuantity)
+    //quantity, 須調整至最小購買數量: 下單金額 ÷ 限價, 十進位截位至digSpotQuantity位(商恰落在步長上者不少1個步長, R-ORDERPARAM-07)
+    let quantity = calcFloorQty(uTrade, price, digSpotQuantity)
     // console.log('quantity', quantity)
 
     //orderListOtoco

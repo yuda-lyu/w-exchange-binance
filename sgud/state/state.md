@@ -1,6 +1,6 @@
 # 狀態
 
-本檔記當前已開發功能之最新狀態,為現況;藍圖見 `sgud/rule/rulebook.md`.只記現況,過程寫入 `sgud/exp/experience.md`.
+本檔記當前已開發功能之最新狀態,為現況;藍圖見 `sgud/rule/rulebook.md`(索引;各條在其所列之分冊 `rulebook_<類型>.md`).只記現況,過程寫入 `sgud/exp/experience.md`.
 
 ## 功能現況
 
@@ -24,7 +24,8 @@
 | 回傳之時間字串欄(下單類、History、Trades)缺值回 `''` | 已做(README〈Breaking changes〉已記) | R-DATE 規則 6 | `test/api-binaFakeRespTime.test.mjs` |
 | 範例腳本之成交配對(algo 單以 `actualOrderId`) | 已做 | R-EXAMPLE | `test/api-binaFakeExampleHistory.test.mjs` |
 | 歷史查詢起訖之檢測(History、Trades) | 已做(README〈Breaking changes〉已記) | R-INPUT | `test/api-binaFakeTimeRange.test.mjs` |
-| 下單參數於送單前嚴格判定(各下單入口之位數設定限 0～100 之整數;合約市價之 `uTrade` 取至 2 位小數後 ≥ 0.01、`st.uTrade`／`st.notional`／`st.quantityLow` 給了須為有效數字;補掛保護送轉換後之一般十進位;皆於第一個對外請求之前) | 已做(README〈Breaking changes〉已記);只經本機假伺服器 | R-ORDERPARAM | `test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs`、`test/api-binaFakeOrderParams.test.mjs` |
+| 下單參數於送單前嚴格判定(各下單入口之位數設定限 0～100 之整數;合約市價之 `uTrade` 取至 2 位小數後 ≥ 0.01、`st.uTrade`／`st.notional`／`st.quantityLow` 給了須為有效數字;補掛保護送轉換後之一般十進位;皆於第一個對外請求之前) | 已做(README〈Breaking changes〉已記);只經本機假伺服器 | R-ORDERPARAM(`rulebook_input.md`) | `test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs`、`test/api-binaFakeOrderParams.test.mjs` |
+| 送單之數量與止盈止損價以十進位計算(SpotLimit 之數量與止盈止損價、限價取位後為 0 即拒;SpotMarket 之 OCO 數量與止盈止損價、成交金額非有效數字即 `BUY_UNPROTECTABLE`;Market、MarketUnits 之止盈止損價;`calcContractQuantity` 之放大與格式化;單一實作在 `src/checkOrderParams.mjs`) | 已做(README〈Breaking changes〉已記);只經本機假伺服器;交易規則之精度(exchangeInfo)未接,位數仍取設定(甲/乙/丙待主控裁示) | R-ORDERPARAM-07(`rulebook_input.md`) | `test/api-binaFakeOrderDecimal.test.mjs`、`test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs` |
 
 ## 待辦與已知缺口
 
@@ -64,13 +65,15 @@
 - 測試帳戶之 `closePosition` 固定超量異常,來源未明;本套件不用它.
 - 合約 `accountTradeList` 依 SDK 39 文件僅可查近 3 個月(原 6 個月),為交易所端限制,本套件不設範圍,超出者由交易所回覆.
 - `@binance/common` 之 `NetworkError.transportCode`(如 `ECONNREFUSED`)刻意不用於判定:單憑傳輸層代碼不足以斷定請求未到達交易所,錯誤分類維持 `NetworkError` 一律未知.
-- 下單參數(R-ORDERPARAM)之已知限制見 `sgud/rule/rulebook.md` R-ORDERPARAM〈已知限制〉:現貨限價之數量以浮點截位(EB-D6,本輪未修)、位數上限 100 為格式化之範圍而非交易所之精度(超過交易所精度者由交易所拒;現貨市價於買入後之 OCO、合約市價於進場後之止損止盈因此被拒時部位未受保護)、`uTrade` 極大(約 1.8e300 以上)或標記價極小(小於 5e-9)時於標記價之後才失敗.
+- 下單參數(R-ORDERPARAM)之已知限制見 `sgud/rule/rulebook_input.md` R-ORDERPARAM〈已知限制〉:位數上限 100 為格式化之範圍而非交易所之精度(超過交易所精度者由交易所拒;現貨市價於買入後之 OCO、合約市價於進場後之止損止盈因此被拒時部位未受保護)、標記價極小(小於 5e-9)時於標記價之後才失敗、取位之 wsemi `dig` 於位數 ≳ 17 時印出二進位展開之末位(已記回饋)、取位後為 0 之數量或止盈止損價不於送單前拒(既有,待裁示;現貨市價與合約市價者於買入或進場後才被拒而部位未受保護).現貨限價之數量浮點截位(EB-D6)已於排程第 1106 項改為十進位.
 
-### 文件整理之待辦
+### 待裁示(交易規則之精度)
 
-- `sgud/rule/rulebook.md` 約 45 KB,已逾整理門檻(約 30 KB),宜依類型拆為 `rulebook_<類型>.md`、主檔只留索引(本輪未做).
+- 位數之來源:甲(維持設定之 0～100)、乙(現貨固定 8 位)、丙(送單前讀 exchangeInfo 之 `stepSize`／`tickSize`,依標的快取、讀不到即不送單)之比較與建議見排程第 1106 項之報告;未裁示前維持甲.
 
 ## 最近一次驗證
+
+2026-12-12 規則帳本拆檔與送單之數量、止盈止損價改十進位(排程第 1106 項,EB-D6 與同類;R-ORDERPARAM-07;版號未改、未發布):帳本拆為索引加 5 分冊,機械驗證原檔非空行 256 全數逐字出現、節集合相同(驗證工具自檢 6/6);新測試於修前(HEAD 鏡像)紅 12 案;送出內容對拍 888 情境(隨機 860 個 0 差,界上固定 28 個中 27 個為預期之修正),新版對獨立 BigInt 參照解 0 不符;`calcContractQuantity` 逐區間各 5 萬筆比對只差位數 16～20 之二進位殘值;離線全套 456 通過、18 略過(連外)、0 失敗,連跑兩次相同(改前 444,略過名單相同);變異 197 項殺 182、存活 15,其中 6 項為缺口已補案(重跑殺 6/6)、9 項等價(函數層與呼叫層對拍差異 0,附正對照);補案後全套 457 通過、18 略過、0 失敗,連跑兩次相同;獨立唯讀外審 9 條(屬實 8、部分屬實 1),據以改 README、帳本與經驗,取位後為 0 不拒之兩條記於帳本已知限制 (6)、待裁示;另一種配置(發布包解開目錄)之全套未跑;`dist/` 未重建.
 
 2026-12-12 升 spot 35.0.2、derivatives 39.0.8、common 2.5.7(排程第 1104 項,eb1104;版號未改、未發布;`src/` 未改):`npm ls` 為單一份 common 2.5.7;三個發布包逐檔比對——spot 執行碼只差版本字串,derivatives 執行碼只差版本字串(餘為註解)、型別只加選填 `TW_EQUITY?`,common 之第 1~1026 行(REST 區)逐位相同、差異全在 WebSocket 類別,本套件只用 REST;spot「security vulnerabilities」於發布包內無差異碼;R-SDK 六點與盤點指令皆符;新舊相依樹對拍 56 情境(170 請求、161 筆簽署請求簽章全符)請求含標頭、回傳、錯誤 0 差,比對器自檢 21/21、同樹互比 0 差;整套對拍三種配對內容差異皆 0(僅請求數不同者全為唯讀輪詢,同樹互比亦有);離線全套 444 通過(基準 441 + 新測試 3)、18 略過(名單與基準相同)、0 失敗,連跑兩次相同;另一種配置(發布包解開目錄)之全套未跑;`dist/` 未重建;`script.txt` 與版號未動.
 

@@ -7,7 +7,7 @@ import iseint from 'wsemi/src/iseint.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
-import { checkDigits } from './checkOrderParams.mjs'
+import { checkDigits, decAdd1, decGt, decMul, decOf } from './checkOrderParams.mjs' //十進位定點(只供上限之精確比較, 不用於定量; 與送單之數量、價格共用同一實作)
 
 
 //以單位數定量: 數量 = units × 基礎單位數量q0(價格), q0為交易規則下之最小合法數量(步長之整數倍、不小於最小數量、名義不低於最小名義價值×(1+buffer)之最小值)
@@ -160,27 +160,6 @@ let checkContractRuleBuffer = (buildBaseUnitNotional, rule, buffer, units, name 
     }
     return { rule: r, buffer: b }
 }
-
-
-//十進位定點(只供上限之精確比較, 不用於定量): 非負之有限數或定點字串轉{m,s}(值 = m × 10^-s), 以String之最短表示為準
-let decOf = (v) => {
-    let r = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(v))
-    if (r === null) {
-        throw new Error(`invalid number: must be a non-negative finite decimal`)
-    }
-    let fp = r[2] || ''
-    let ex = r[3] ? parseInt(r[3], 10) : 0
-    let m = BigInt(r[1] + fp)
-    let s = fp.length - ex
-    if (s < 0) {
-        m = m * 10n ** BigInt(-s)
-        s = 0
-    }
-    return { m, s }
-}
-let decMul = (a, b) => ({ m: a.m * b.m, s: a.s + b.s })
-let decAdd1 = (a) => ({ m: a.m + 10n ** BigInt(a.s), s: a.s })
-let decGt = (a, b) => a.m * 10n ** BigInt(b.s) > b.m * 10n ** BigInt(a.s)
 
 
 /**

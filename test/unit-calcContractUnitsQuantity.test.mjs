@@ -217,7 +217,11 @@ describe('以單位數定量 calcContractUnitsQuantity、getContractRule、getCo
         //文件之數值: README、對外操作之JSDoc、規則帳本皆以同一值記之
         let readme = fs.readFileSync(path.join(fdRoot, 'README.md'), 'utf8')
         let jsdoc = fs.readFileSync(path.join(fdRoot, 'src', 'opBinaContractMarketUnits.mjs'), 'utf8')
-        let rulebook = fs.readFileSync(path.join(fdRoot, 'sgud', 'rule', 'rulebook.md'), 'utf8')
+        //規則帳本已依類型拆為主檔(索引)與各分冊rulebook_<類型>.md, 合併各檔再查
+        let fdRule = path.join(fdRoot, 'sgud', 'rule')
+        let fnsRule = fs.readdirSync(fdRule).filter((fn) => /^rulebook(_[a-z]+)?\.md$/.test(fn))
+        assert.ok(fnsRule.length >= 2, '規則帳本之主檔與分冊')
+        let rulebook = fnsRule.map((fn) => fs.readFileSync(path.join(fdRule, fn), 'utf8')).join('\n')
         assert.ok(readme.includes(`\`BUFFER_DEFAULT\`(${BUFFER_DEFAULT})`), 'README')
         assert.ok(readme.includes(`≤ ${BUFFER_MAX}`), 'README之上限')
         assert.ok(jsdoc.includes(`預設BUFFER_DEFAULT即${BUFFER_DEFAULT}`), 'JSDoc')

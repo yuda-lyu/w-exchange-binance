@@ -29,7 +29,7 @@ import { runContractMarket } from './opBinaContractMarket.mjs'
  * @param {String} mode 'long'或'short'
  * @param {String} tdid 交易識別字, ^[.A-Z:/a-z0-9-]{1,30}$
  * @param {Number|String} units 單位數, 有效整數(數字或數字字串)且大於等於1
- * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25
+ * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25; 止盈止損價之算法同opBinaContractMarket(十進位四捨五入至digPrice位)
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15
  * @param {Object} opt maxNotional(必給)、maxUnits、rule(交易規則, 預設由st轉成)、buffer(名義門檻之緩衝比例, 有效數字且介於0與1, 預設BUFFER_DEFAULT即0.1), 其餘同opBinaContractMarket(forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs, onTrace)
  * @returns {Promise} resolve成功結果, reject BinaOpError

@@ -269,4 +269,21 @@ describe('合約下單數量計算 calcContractQuantity (不連網)', function()
         assert.throws(() => checkUTradeNotional(0.5, 1), { message: 'invalid uTrade: must not be less than notional' })
     })
 
+    it('同類(EB-D6): 放大至8位小數與數量之格式化以十進位計算(修前Math.round(Number(v) × 1e8)於金額或價格逾約3.4e7時差1而少1個步長、位數逾約15時數量為二進位展開之殘值)', () => {
+        //R-ORDERPARAM-07; oracle: k = floor(big8(uTrade) × 10^d ÷ big8(price)), 十進位字串直接轉BigInt
+        for (let [u, p, d] of [['73661136.32', '2', 2], ['83296432.10', '5', 2], ['10', '3', 16], ['10', '3', 20], ['2200.00', '3036.72', 8]]) {
+            assert.strictEqual(calcContractQuantity(u, p, d), fmtSteps(big8(u) * 10n ** BigInt(d) / big8(p), d), `${u}/${p} d=${d}`)
+        }
+        assert.deepStrictEqual([calcContractQuantity('73661136.32', '2', 2), calcContractQuantity('10', '3', 20)], ['36830568.16', '3.33333333333333333333'])
+        //鑑別前提: 修前之放大於上兩額不精確
+        assert.notStrictEqual(BigInt(Math.round(Number('73661136.32') * 1e8)), big8('73661136.32'))
+        assert.notStrictEqual(BigInt(Math.round(Number('83296432.10') * 1e8)), big8('83296432.10'))
+
+        //多於8位小數者四捨五入至8位(既有之設計; 標記價至多8位小數): 2210.000000006 ⇒ 2210.00000001, 22.10 ÷ 之 ⇒ 0.009(若捨去則0.010)
+        assert.strictEqual(calcContractQuantity('22.10', '2210.000000006', 3), '0.009')
+        //恰為半數者進位: 0.000000015 ⇒ 0.00000002(修前浮點之1.4999…捨去為0.00000001), 0.03 ÷ 之 ⇒ 1500000
+        assert.strictEqual(calcContractQuantity('0.03', '0.000000015', 0), '1500000')
+        assert.strictEqual(Math.round(Number('0.000000015') * 1e8), 1, '鑑別前提: 修前捨去')
+    })
+
 })

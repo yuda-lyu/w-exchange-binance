@@ -1,12 +1,11 @@
 import get from 'lodash-es/get.js'
-import dig from 'wsemi/src/dig.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
-import { checkDigits, readOptNum } from './checkOrderParams.mjs'
+import { DEC_ONE, checkDigits, decDivInt, decOf, decStr, readOptNum, toPlainNum } from './checkOrderParams.mjs'
 
 
-//數字轉為放大1e8之BigInt整數, 供整數運算避免浮點誤差(標記價API回傳至多8位小數)
+//數字轉為放大1e8之BigInt整數, 供整數運算避免浮點誤差(標記價API回傳至多8位小數); 以十進位定點放大, 逾8位小數者第8位四捨五入(恰為半數者進位), 不經浮點之乘法
 let toBig = (v) => {
-    return BigInt(Math.round(Number(v) * 1e8))
+    return decDivInt(decOf(toPlainNum(v)), DEC_ONE, 8, true)
 }
 
 
@@ -63,9 +62,9 @@ let calcContractQuantity = (uTrade, price, digContractQuantity, opt = {}) => {
     let D = BigInt(10) ** BigInt(d)
     let k = U * D / P
 
-    //toQuantity
+    //toQuantity, 步數轉定點字串(十進位, 不經浮點之除法)
     let toQuantity = (kk) => {
-        return dig(Number(kk) / Number(D), d)
+        return decStr(kk, d)
     }
 
     //quantity
