@@ -5,9 +5,9 @@ import delay from 'wsemi/src/delay.mjs'
 import dig from 'wsemi/src/dig.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import isp0int from 'wsemi/src/isp0int.mjs'
 import binaInFlight from './binaInFlight.mjs'
 import calcContractQuantity, { checkUTradeNotional } from './calcContractQuantity.mjs'
+import { checkDigits, readOptNum } from './checkOrderParams.mjs'
 import { checkContractBounds, checkContractMaxNotional, checkContractMaxUnits, checkContractRuleBuffer, checkContractUnits, getContractRule, loadBuildBaseUnitNotional, loadCalcBaseUnitQuantity } from './calcContractUnitsQuantity.mjs'
 import callBinaRead from './callBinaRead.mjs'
 import { BinaOpError, classifyBinaErr, sendBina, shapeCode200, shapeEntry, shapeLeverage, shapeMark, shapePositions, toBinanceInfo } from './classifyBinaErr.mjs'
@@ -42,11 +42,11 @@ let REG_TDID = /^[.A-Z:/a-z0-9-]{1,30}$/
  *
  * 本函數依下單金額定量; 依單位數定量(數量 = 單位數 × 交易規則下之最小合法數量)見opBinaContractMarketUnits
  *
- * @param {Object} st 設定物件
+ * @param {Object} st 設定物件, digPrice、digContractQuantity須為0~100之有效整數; uTrade(下單金額下限)、notional(最小名義價值)、quantityLow(最小數量)未給(undefined、null、'')不檢, 給了須為有效數字; 無效皆於送任何請求之前拋
  * @param {Function} ott 時間函數
  * @param {String} mode 'long'或'short'
  * @param {String} tdid 交易識別字, ^[.A-Z:/a-z0-9-]{1,30}$
- * @param {Number|String} uTrade 下單金額(有效數字)
+ * @param {Number|String} uTrade 下單金額(有效數字), 取至2位小數後不小於0.01, 且不小於st.uTrade、st.notional(有設定者)
  * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15
  * @param {Object} [opt={}] forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs(進場前已超過此毫秒即不送單), onTrace
@@ -80,23 +80,31 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
     }
 
     //check uTrade(依金額定量)或units(依單位數定量, 不使用uTrade與st.uTrade)
+    //依金額定量之參數(R-ORDERPARAM): st.uTrade(下單金額下限)、st.notional(最小名義價值)、st.quantityLow(最小數量)未給(undefined、null、'')不檢, 給了須為有效數字, 無效即拋;
+    //  uTrade取至2位小數後須不小於0.01, 否則定量必為0而失敗於取標記價之後(已改槓桿、保證金模式、持倉模式), 故於任何API呼叫前先拒
     let uTrade = null
     let units = null
-    let notional = get(st, 'notional', '') //最小名義價值(交易所MIN_NOTIONAL), 未設定則不檢不補量
+    let notional = null //最小名義價值(交易所MIN_NOTIONAL), 未設定則不檢不補量
+    let quantityLow = null //最小數量, 未設定則不檢
     if (byUnits) {
         units = checkContractUnits(amount, 'units')
     }
     else {
         uTrade = amount
-        let uTradeDef = get(st, 'uTrade', '')
         if (!isenum(uTrade)) {
             throw new Error(`invalid uTrade: must be a valid number`)
         }
-        uTrade = cdbl(uTrade)
-        if (uTrade < cdbl(uTradeDef)) {
+        let uTradeDef = readOptNum(get(st, 'uTrade'), 'st.uTrade')
+        uTrade = Number(uTrade)
+        if (uTradeDef !== null && uTrade < uTradeDef) {
             throw new Error(`invalid uTrade: must not be less than st.uTrade`)
         }
         uTrade = dig(uTrade, 2)
+        if (!(Number(uTrade) >= 0.01)) {
+            throw new Error(`invalid uTrade: must be a number not less than 0.01 after rounding to 2 decimals`)
+        }
+        notional = readOptNum(get(st, 'notional'), 'st.notional')
+        quantityLow = readOptNum(get(st, 'quantityLow'), 'st.quantityLow')
 
         //check notional, uTrade須不低於最小名義價值, 於任何API呼叫前先檢
         checkUTradeNotional(uTrade, notional)
@@ -114,15 +122,11 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
     }
     rStopLoss = cdbl(rStopLoss)
 
-    //check settings
-    let quantityLow = get(st, 'quantityLow', '')
-    let digPrice = get(st, 'digPrice', '')
-    let digContractQuantity = get(st, 'digContractQuantity', '')
-    if (!isp0int(digPrice)) {
-        throw new Error(`invalid st.digPrice: must be a non-negative integer`)
-    }
-    if (!byUnits && !isp0int(digContractQuantity)) {
-        throw new Error(`invalid st.digContractQuantity: must be a non-negative integer`)
+    //check settings, 位數須為0~100之有效整數(R-ORDERPARAM), 其後只用轉換值
+    let digPrice = checkDigits(get(st, 'digPrice'), 'st.digPrice')
+    let digContractQuantity = null
+    if (!byUnits) {
+        digContractQuantity = checkDigits(get(st, 'digContractQuantity'), 'st.digContractQuantity')
     }
 
     //依單位數定量: 每單名目之上限(opt.maxNotional, 必給)、單位數之上限(opt.maxUnits)、交易規則(opt.rule, 未給則由st轉成)、緩衝(opt.buffer)與回測套件之兩函數, 皆於任何API呼叫前檢測與載入;

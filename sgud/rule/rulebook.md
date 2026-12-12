@@ -43,7 +43,7 @@ git grep -n "console\.log(" -- src | git grep -v "//"                    # 應�
 
 ## R-FAILCLOSED 入口 fail-closed
 
-**規則**:任何請求之前擋下:`basePath` 空或非網址、金鑰空、用到 symbol 者 symbol 空;`forTest` 為 true 而 basePath 之主機為正式端點(主機小寫並去尾隨點,以 SDK 匯出常數比對,另含 `fapi\d*.binance.com`、`api\d*.binance.com`);`axios.defaults.baseURL` 非空(全域設定會蓋過 basePath,`@binance/common/dist/index.mjs:301`).`forTest` 判定順序 `opt.forceTest` > `st.forTestAll` > `st.binance.forTest`,皆非布林預設 true.
+**規則**:任何請求之前擋下:`basePath` 空或非網址、金鑰空、用到 symbol 者 symbol 空;`forTest` 為 true 而 basePath 之主機為正式端點(主機小寫並去尾隨點,以 SDK 匯出常數比對,另含 `fapi\d*.binance.com`、`api\d*.binance.com`);`axios.defaults.baseURL` 非空(全域設定會蓋過 basePath,`@binance/common/dist/index.mjs` 之 `httpRequestFunction`(2.5.7 為第 314 行,以 `globalAxios.defaults?.baseURL` 搜尋該處)).`forTest` 判定順序 `opt.forceTest` > `st.forTestAll` > `st.binance.forTest`,皆非布林預設 true.
 
 **盤點指令**:`git grep -n "getBinaClient\|getBinaSpotClient" -- src`(每支對外操作恰 1 處,Residual 另由子操作檢查;MarketUnits 經 `runContractMarket` 與 Market 共用同 1 處).
 
@@ -165,6 +165,46 @@ git grep -n "console\.log(" -- src | git grep -v "//"                    # 應�
 
 **刻意不套**:`opt.debug`(規格 K3 之 `debug` 由 §7 opt 解析函數統一實作,該函數未定案,規格為草案).
 
+決定下單內容之設定與參數(位數、數量、價格、金額、門檻)之判定見 R-ORDERPARAM(K3 之例外).
+
+## R-ORDERPARAM 下單參數於送單前嚴格判定
+
+需求出處:排程第 1095 項(審計 EB-D1～EB-D5;主控裁示:交易數量屬寫入/資料範圍類,為 K3 之例外).
+
+**規則**:
+
+1. **R-ORDERPARAM-01 時點與處置**:決定下單內容之參數(位數、數量、價格、金額、數量與名義門檻)給了而無效即拒(不改用預設、不視為未給),一律於送出任何請求(含閘查詢、帳戶設定、標記價)之前判定;判定後只用轉換值(K4、K7).訊息 `invalid <名稱>: must be <種類>`,不回顯值.
+2. **R-ORDERPARAM-02 位數**:`st.digPrice`、`st.digSpotQuantity`、`st.digContractQuantity` 與 `calcContractQuantity` 之 `digContractQuantity` 以 wsemi `iseint(v, { min: 0, max: 100 })` 判定,單一判定 `src/checkOrderParams.mjs` 之 `checkDigits`(範圍常數 `DIG_MIN`、`DIG_MAX`),訊息 `invalid <名稱>: must be an integer from 0 to 100`.**範圍之依據**:本套件 `getContractRule` 既有之界(0～100),即 wsemi `dig` 與 `toFixed` 可用之位數(與 wsemi `iseint` 之 `use: 'digits'`、`dig` 之 `idig` 所載範圍相同);超出者 `dig` 靜默改用 0 位(價格與數量被改為整數)、`padEnd`／`toFixed`／`BigInt` 拋原生錯誤.幣安之實際精度(合約交易規則之 `pricePrecision`、`quantityPrecision`;現貨 `baseAssetPrecision`、`quotePrecision` 為 8)較窄,0～100 內而超過交易所精度者由交易所以 -1111 拒(分類表白名單,確定未執行),非本套件靜默改變.
+3. **R-ORDERPARAM-03 選填之門檻**:`opBinaContractMarket` 之 `st.uTrade`、`st.notional`、`st.quantityLow` 與 `calcContractQuantity` 之 `opt.quantityLow`、`opt.notional` 以 `readOptNum` 讀:未給(`undefined`、`null`、`''`;`''` 為本套件既有之「未設定」)不檢;給了須 `isenum`,否則拋 `invalid <名稱>: must be a valid number`;值 ≤ 0 沿用「不檢」.
+4. **R-ORDERPARAM-04 金額與價格**:`opBinaContractMarket` 之 `uTrade` 取至 2 位小數後須 ≥ 0.01(`invalid uTrade: must be a number not less than 0.01 after rounding to 2 decimals`),否則定量必為 0 而失敗於帳戶設定之後;`calcContractQuantity` 之 `uTrade`、`price` 為 `isenum(v, { gt: 0 })`(不收 `'0x10'`、`Infinity`).
+5. **R-ORDERPARAM-05 送單之數值為轉換值**:`opBinaContractPlaceProtection` 之 `quantity`、`priceStopLoss`、`priceTakeProfit` 經 `toPlainNum`:一般十進位寫法者與原輸入相同(字串去頭尾空白;數字之 String 為一般十進位者回原數字);帶正負號、科學記號、省略整數或小數部分者展開為一般十進位字串,十進位逐位搬移、不經浮點.`opBinaContractMarketEntry` 之 `qty` 以 `cdbl` 轉為數字後送出(既有),數字之指數形由 SDK(`@binance/common` 之 `normalizeScientificNumbers`,REST 請求一律套用)展開為一般十進位,不另轉;字串一律不經 SDK 展開,故收字串而原樣送出之站點須自行轉換.
+6. **R-ORDERPARAM-06 送單後不以原生錯誤結束**:送單後之處理(成交量截位、價格格式化、估值)所用之位數皆已於送單前判定而不會拋;其餘失敗以可辨識之 outcome 回報(`BUY_UNPROTECTABLE`、`OCO_FAILED`、`ENTERED_*`、`ENTERED_PARTIAL_UNKNOWN`).
+
+**盤點指令**:`git grep -n "isp0int" -- src`(應為 0);`git grep -n "get(st, 'dig" -- src`(皆包在 `checkDigits(` 內);`git grep -n "checkDigits(\|readOptNum(\|toPlainNum(" -- src`;`git grep -n "newOrder(\|newAlgoOrder(\|orderListOco(\|orderListOtoco(" -- src`(送單站點 6 處:SpotMarket 2、SpotLimit 1、Market 1、MarketEntry 1、placeBinaProtect 1).
+
+**站點全集**(送單前後使用數量、價格、位數之處;2026-12-12 盤點):
+
+| 站點 | 參數 | 判定或轉換 | 時點 | 狀態 |
+|---|---|---|---|---|
+| `opBinaSpotMarket` | `st.digPrice`、`st.digSpotQuantity` | `checkDigits` | 送單前 | 已套 |
+| 同上 | 成交量截位 `truncQty(executedQty, digSpotQuantity)`、OCO 價 `dig(·, digPrice)` | 位數已於送單前判定,不拋;截位後為 0 ⇒ `BUY_UNPROTECTABLE` | 買入之後 | 已套(位數前置) |
+| `opBinaSpotLimit` | `st.digPrice`、`st.digSpotQuantity` | `checkDigits` | 送單前 | 已套 |
+| 同上 | 數量 `floor(q × 10^d) / 10^d` | 浮點截位 | 送單前 | 刻意不套(改之即改變有效輸入之下單內容,見已知限制 1) |
+| `opBinaContractMarket` | `uTrade`、`st.uTrade`、`st.notional`、`st.quantityLow`、`st.digPrice`、`st.digContractQuantity` | `isenum`、`readOptNum`、≥ 0.01、`checkDigits` | 送任何請求前 | 已套 |
+| 同上 | 止盈止損價 `dig(·, digPrice)`、數量 `calcContractQuantity` | 位數已判定;計算失敗 ⇒ `NOT_ENTERED{mark}`、`quantityInvalid` | 進場單前(帳戶設定之後) | 已套 |
+| 同上 | 進場後之 `executedQty`、`minPos`、`uCost = dig(·, 2)` | 交易所之值,固定 2 位 | 進場之後 | 不適用(無使用者給之位數) |
+| `opBinaContractMarketUnits` | `st.digPrice`(數量見 R-UNITS) | `checkDigits` | 送任何請求前 | 已套 |
+| `calcContractQuantity` | `uTrade`、`price`、`digContractQuantity`、`opt.quantityLow`、`opt.notional` | `isenum{gt:0}`、`checkDigits`、`readOptNum` | — | 已套 |
+| `getContractRule` | `st.digContractQuantity` | `checkDigits`(訊息與前相同) | 送任何請求前 | 已套 |
+| `opBinaContractPlaceProtection` | `quantity`、`priceStopLoss`、`priceTakeProfit` | `isenum` > 0 → `toPlainNum` | 送單前 | 已套 |
+| `opBinaContractMarketEntry` | `qty` | `isenum` > 0 → `cdbl(qty)`(數字;指數形由 SDK 展開) | 送單前 | 已套(既有,本輪未改;同類盤點以測試釘住) |
+| `placeBinaProtect` | `quantity`、`triggerPrice` | 送出呼叫端之轉換值;同 ID 舊單以 `sameQty` 比對 | — | 不適用(呼叫端已轉換;無 `throw`,網路呼叫皆在 try 內) |
+| `reconcileBinaOrder`、`readBinaLeg` | `origQty`、`executedQty` | 只比對 | 送單後 | 不適用(無 `throw`,網路呼叫皆在 try 內) |
+
+**已知限制**:(1) `opBinaSpotLimit` 之數量以浮點截位,可能少 1 個步長(本輪不改);(2) `calcContractQuantity` 之數量字串由 `Number(k) / Number(D)` 格式化,位數逾約 15 時末位可能因浮點而不精確(既有;實務位數 ≤ 8);(3) 位數上界取 100 而非交易所之實際精度(見規則 2):位數大於交易所精度者,現貨市價於**買入成交之後**以超精度之數量或價格掛 OCO 而被交易所拒(`OCO_FAILED`,部位未受保護),合約市價之 `st.digPrice` 超精度者於**進場之後**掛止損止盈被拒(既有;修前亦然;交易所之拒係依其精度與跳動單位之規則推定,未連網實測;送單前無從得知各標的之精度而不連網);(4) `uTrade` 極大(約 ≥ 1.8e300)或標記價極小(小於 5e-9,定點換算為 0)時,定點換算溢位或除以 0,於標記價之後之定量失敗(`NOT_ENTERED{mark}`、`quantityInvalid`;`calcContractQuantity` 直接呼叫時拋原生 `RangeError`,本函數未匯出),不於送單前拒(既有;修前亦然).
+
+**測試**:`test/unit-checkOrderParams.test.mjs`(位數之有效與無效全集、`readOptNum`、`toPlainNum` 對獨立之 BigInt oracle 隨機 4000 字串與 3000 數字、負號保留)、`test/unit-calcContractQuantity.test.mjs`(EB-D2、EB-D5、opt 門檻;有效位數 0～8 之口數對精確整數算式;0～1(含 1)之 `uTrade`、`notional` 照常計算與補量)、`test/api-binaFakeOrderParams.test.mjs`(EB-D1～EB-D4;MarketEntry 之指數形數量經 SDK 展開之依賴契約;以假伺服器記錄請求,無效即 0 次請求且訊息固定;有效值之下單內容;`uTrade` 恰等於 `st.uTrade` 不拒)、`test/unit-calcContractUnitsQuantity.test.mjs`(`getContractRule` 之位數訊息).
+
 ## R-UNITS 以單位數定量(合約進場)
 
 需求出處:使用端(Gitea #177).
@@ -182,7 +222,7 @@ git grep -n "console\.log(" -- src | git grep -v "//"                    # 應�
    - 由 st 轉成之規則與商品資訊之規則:欄位檢測由 `getContractRule`、`getContractRuleFromSymbol` 自做(`invalid st.<欄>`、`invalid symb.filters.<filter>.<欄>`),因 `buildBaseUnitNotional` 之訊息名稱只能為 `<name>.rule.<欄>`;其後仍交 `buildBaseUnitNotional` 判可計算性(訊息名稱為 `opt`).
    - 依標記價:計算失敗 ⇒ `NOT_ENTERED{mark}`、`entry.reason:'quantityInvalid'`;計畫名義 > `maxNotional` ⇒ `'notionalExceeded'`;數量 > 規則之 `maxQty` ⇒ `'quantityExceeded'`;皆不送進場單(後兩者同一價位下必再被拒,呼叫端勿自動重試);上限以標記價計,成交名義可能因滑價略高.
 5. **R-UNITS-05 出場與其餘**:止損止盈之數量 = 實際成交量(不以掛單時之價格重算);不使用下單金額與 `st.uTrade`;流程、outcome、在途防護(與 Market 共用同一鍵)、請求序列(方法、路徑、參數、次序;數量以外)皆同 Market;`err.state.unit` 與回傳之 `unit` 記本次之定量資訊(`units`、`rule`、`buffer`、`maxNotional`、`maxUnits`、`k`、`q0`、`n0`、`quantityStr`、`notional`;皆為轉換值);回傳同 Market,`uTrade` 為計畫名義(數量 × 標記價,2 位小數;部分成交時仍為全量之計畫值),末尾另帶 `units`、`unit`;只支援雙向持倉(同 Market).
-6. **R-UNITS-06 不影響依金額定量**:`opBinaContractMarket`、`calcContractQuantity`、`checkUTradeNotional` 之行為、回傳、請求與錯誤逐位不變;其錯誤之 `state` 不帶 `unit`.
+6. **R-UNITS-06 不影響依金額定量**:以單位數定量之加入不改 `opBinaContractMarket`、`calcContractQuantity`、`checkUTradeNotional` 之行為、回傳、請求與錯誤;其錯誤之 `state` 不帶 `unit`.(其後 R-ORDERPARAM 改了三者之參數判定與訊息,有效輸入之請求與回傳不變.)
 
 **盤點指令**:`git grep -n "w-trade-backtest" -- src toolg`(src 只在 `src/calcContractUnitsQuantity.mjs` 之兩個動態 `import()`;toolg 只在 `gDistRollup.mjs` 之 external 兩列,兩者逐字相同);`git grep -n "runContractMarket" -- src`(呼叫端:Market、MarketUnits;內部用,不列入聚合入口).
 
@@ -267,6 +307,24 @@ npm ls @binance/common                              # 各 SDK 實際載入之版
 
 **升版比對作法**(不入包):`npm pack <套件>@<舊版> --pack-destination ./tmp/<夾>` 後 `tar --force-local -xzf` 解到空夾,以 `diff` 比新舊 `dist/index.mjs`(執行碼差異遠小於型別檔),再比本套件站點之 `XxxRequest`、`XxxResponse` 介面本體.三個陷阱:①舊版之基準是**升版前實際載入者**,先以 `npm ls @binance/common` 查有無巢狀副本;②`index.d.ts` 內 REST 與 WebSocket 同名型別以 `$1` 之類後綴區分,須由 `restAPI` 類別之方法簽章反查型別名(含後綴),不可直接以方法名拼型別名;③型別沒變不等於行為沒變,另以新舊兩棵相依樹各跑同一批假伺服器情境,比對送出之請求(含標頭)與回傳、錯誤,比對工具先以「多一個請求、少一個情境、改一個數字」驗過.
 
+**對拍工具**(入包,`test/tools/sdkTreeDiff/`,輸出一律寫 `./tmp/<案名>/`;工具自身由 `test/api-binaFakeSdkTreeDiff.test.mjs` 於全套內守):
+1. 升版**前**於本套件根執行 `node test/tools/sdkTreeDiff/mkTree.mjs tmp/<案名>/old`,把目前之 `node_modules`、`src`、`test/tools`、測試檔複製成獨立舊樹(真實複製,不建目錄連結;目的夾須在 `./tmp/` 下且為空);升版後再執行一次得 `tmp/<案名>/new`.建樹後確認其回報之三個 SDK 版本、`nestedCommon` 與預期相同.
+2. 各於該樹之根(工作目錄)執行 `node test/tools/sdkTreeDiff/runScenarios.mjs <標籤> <輸出.json>`,每樹跑兩次(56 個情境、170 個請求:現貨市價與限價、合約下單與保護單、查詢、列舉、取消、殘單,各含成功、拒絕、重置、5xx、429、418、非 JSON、超出安全整數、未見過之欄位,及 R-ORDERPARAM 之無請求拒收;皆經本機假伺服器,記錄含標頭原序列之請求與回應、函數之回傳或錯誤).
+3. `node test/tools/sdkTreeDiff/cmpRuns.mjs --selfcheck <輸出.json>` 須 21/21 通過(植入少一個請求、少一個情境、多一個請求、改查詢數字、改標頭、改回傳數字、改回應數字、換次序、改套件名、簽章核對失敗、少一個標頭、改狀態碼、自產單號之隨機碼長度變動、單號前綴變動、`rt-<pid>-` 之其後字樣變動,皆須判為不同;自產單號之隨機碼、`tdid-res-<毫秒>_` 之毫秒、`rt-<pid>-` 之 pid 不同,須判為相同;單純多一個請求須歸為「僅請求數不同」,同一情境多一個請求且另一請求之內容被改須歸為「內容不同」);**同樹兩次互比須 0 差**(校準時間造成之雜訊)才採信**新舊互比**之結果(`cmpRuns.mjs <A.json> <B.json>`,差異時離開碼 1).
+4. 正規化只有:毫秒時間與 ISO 時間字串(依執行時刻而變)、query 之 `timestamp` 與 `signature` 值(簽章另以假密鑰重算,`sigOk` 不符即為差異)、user-agent 之 SDK 版號(各側版號另列)、本套件自產之委託單號 `me-<毫秒>-<8 碼>` 之隨機 8 碼(`opBinaContractMarketEntry` 以 `genID(8)` 產生)、測試自身組之編號 `tdid-res-<毫秒>_…` 之毫秒(毫秒後緊接底線亦遮,判界為「前後非數字」)與 `rt-<pid>-…` 之 pid(整檔對拍時同樹互比即出現,故只遮此些形狀,前綴、碼長、字元集、其後字樣不符者仍逐字比);套件名與其餘標頭、標頭次序皆逐字比.不偵測毫秒時間與 `timestamp` 之具體數值.
+5. 測試檔之請求另可比(整套或指定檔):於各樹之根(工作目錄)以 `node test/tools/sdkTreeDiff/runSuite.mjs <輸出.jsonl> [測試檔…]` 預載錄製鉤子跑 mocha(未指定測試檔則跑全部 `test/*.test.mjs`),記錄假伺服器收到之請求與回應,再 `node test/tools/sdkTreeDiff/cmpRuns.mjs --suite <A.jsonl> <B.jsonl>`(以假伺服器情境編號分組;差異時離開碼 1);同樣先以同樹兩次互比校準,全套比對須注意測試自身之時序與亂數雜訊(第 4 點之遮蔽只涵蓋已知形狀,新出現者逐項判讀後才擴充,不整批放寬).
+
+**2026-12-12 升級至 spot 35.0.2、derivatives 39.0.8、common 2.5.7 之逐項結果**(升版前實際載入:spot 35.0.1、derivatives 39.0.7,兩者共用根目錄之 common 2.5.6,無巢狀副本;升版後 `npm ls` 同為單一份 common 2.5.7;`npm i` 只變此三套件,axios 1.22.0、ws 8.21.0、json-with-bigint 3.5.8 未動;`package.json` 宣告維持 `^` 形式):
+
+| 變更 | 本套件 | 處置 |
+|---|---|---|
+| common 2.5.7 重寫 `WebsocketCommon`、`WebsocketAPIBase`、`WebsocketStreamsBase` 之連線生命週期(`disconnect()` 停止重連與更新中之連線、`disconnect()` 後 `connect()` 立即拒絕、更新連線之競態、新增 `abortConnect`、`stopReconnections` 等) | 未用到(無 WebSocket);`dist/index.mjs` 第 1～1026 行(簽章 `RequestSigner`、`buildQueryString`、`normalizeScientificNumbers`、`httpRequestFunction`、`sendRequest`、錯誤類別、設定類別)新舊逐位相同,其後之差異全在上列三個 WebSocket 類別 | 無 |
+| spot 35.0.2 之變更紀錄只寫「Resolve security vulnerabilities」 | 新舊發布包逐檔比對:`dist/index.mjs`、`index.js` 只差版本字串;`index.d.ts`、`index.d.mts`、`chunk.mjs`、README 完全相同;`package.json` 只差版本與 common 釘版(2.5.6 → 2.5.7);sourcemap 只差內嵌之 `package.json`;相依範圍(axios `^1.7.4`、ws `^8.17.1`、`@types/ws`)與舊版相同,無 `overrides`.故發布包內查無獨立之安全修正碼,所指之修正不在發布包內(推定屬上游之開發相依,發布包無從證實);本套件所得之變化只隨 common 2.5.7 | 無 |
+| derivatives 39.0.8 | 執行碼只差版本字串;其餘為註解(台灣股市交易時段、User Data Streams 參照)、型別 `TradingScheduleResponseMarketSchedules.TW_EQUITY?`(選填)之新增與 common 釘版 2.5.7;本套件不呼叫 `tradingSchedule`,站點之請求與回應型別無差異 | 無 |
+| user-agent 標頭 | 含 `@binance/<套件>/<版>`,隨 SDK 版本而變(新舊樹對拍之唯一標頭差異) | 無 |
+
+新舊兩棵相依樹各跑 56 個情境(170 個請求,含 `api-binaFakeOrderParams` 對應之下單參數情境與既有之各下單情境):請求(含標頭原序列)、回應、回傳與錯誤 0 差,161 筆簽署請求之簽章以假密鑰重算全符;比對器自檢 21/21,同樹兩次互比 0 差.整套(`runSuite.mjs`,各樹 2496 組假伺服器情境、約 2 萬個請求)三種配對(舊 vs 新 ×2、新 vs 新)之**內容差異皆為 0**;僅請求數不同者全為唯讀輪詢(`GET /fapi/v1/order`、`GET /fapi/v1/algoOrder`)之多出,次數隨負載而變——同樹兩次互比即有 346 組,舊 vs 新為 72 組與 350 組,故與升版無關;整套錄製中唯一一筆簽章不符為 `api-binaFakeClient` §5.1 以 `apiSecret: 'x'` 建客戶端之測試案,舊新樹同位置出現.R-SDK 六點由 `test/api-binaFakeSdkCompat.test.mjs` 成立.`src/` 未改.
+
 **2026-12-08 升級至 spot 35.0.1、derivatives 39.0.7、common 2.5.6 之逐項結果**(升版前實際載入:spot 34.1.1、derivatives 39.0.5,兩者各巢狀 common 2.5.4):
 
 | 變更 | 本套件 | 處置 |
@@ -301,11 +359,11 @@ npm ls @binance/common                              # 各 SDK 實際載入之版
 
 | 層 | 檔 | 範圍 | 連外 |
 |---|---|---|---|
-| 單元 | `test/unit-classifyBinaErr.test.mjs`、`test/unit-calcContractQuantity.test.mjs`、`test/unit-calcContractUnitsQuantity.test.mjs`、`test/unit-ott.test.mjs`(子行程,`test/tools/ottNowRunner.mjs`) | 分類表、下單量(依金額、依單位數)、回測套件之台北現在字串(依賴契約) | 否 |
-| 假伺服器 | `test/api-binaFake*.test.mjs`(含 `api-binaFakeSdkCompat.test.mjs`、`api-binaFakeMarketUnits.test.mjs`、`api-binaFakeNoBaseUnit.test.mjs`〔子行程,`test/tools/noBaseUnitRun.mjs`、`noBaseUnitHook.mjs`〕、`api-binaFakeHostTz.test.mjs`〔子行程,`test/tools/hostTzRun.mjs`〕、`api-binaFakeRespTime.test.mjs`、`api-binaFakeExampleHistory.test.mjs`〔子行程實跑範例腳本〕)、`test/tools/binaFakeServer.mjs`(固定埠 8297) | 全部錯誤語意,決定性 | 否(`test/tools/binaNetGuard.mjs` 於網路層攔非 loopback) |
+| 單元 | `test/unit-classifyBinaErr.test.mjs`、`test/unit-calcContractQuantity.test.mjs`、`test/unit-calcContractUnitsQuantity.test.mjs`、`test/unit-checkOrderParams.test.mjs`、`test/unit-ott.test.mjs`(子行程,`test/tools/ottNowRunner.mjs`) | 分類表、下單量(依金額、依單位數)、下單參數之判定與轉換(R-ORDERPARAM)、回測套件之台北現在字串(依賴契約) | 否 |
+| 假伺服器 | `test/api-binaFake*.test.mjs`(含 `api-binaFakeSdkCompat.test.mjs`、`api-binaFakeMarketUnits.test.mjs`、`api-binaFakeNoBaseUnit.test.mjs`〔子行程,`test/tools/noBaseUnitRun.mjs`、`noBaseUnitHook.mjs`〕、`api-binaFakeHostTz.test.mjs`〔子行程,`test/tools/hostTzRun.mjs`〕、`api-binaFakeRespTime.test.mjs`、`api-binaFakeExampleHistory.test.mjs`〔子行程實跑範例腳本〕、`api-binaFakeSdkTreeDiff.test.mjs`〔子行程,SDK 升版對拍工具 `test/tools/sdkTreeDiff/` 之自檢,R-SDK〕)、`test/tools/binaFakeServer.mjs`(固定埠 8297) | 全部錯誤語意,決定性 | 否(`test/tools/binaNetGuard.mjs` 於網路層攔非 loopback) |
 | 測試端點 | `test/api-binaDemo*.test.mjs` | 真實端點之成功路徑與契約 | 是;**預設略過,`BINA_LIVE_TEST=1` 才跑**;主機白名單、記憶體內抹除正式金鑰、測前測後確認帳戶已清回 |
 
-`package.json` 之 test 字串不變.假伺服器以 `basePath` 導向,不用 `axios.defaults.baseURL`(方案要擋它).`@binance/common` 2.4.5、2.5.2、2.5.6 之 `validateTLSUrl` 皆未被 REST 路徑呼叫,http 可用;升版若啟用,改走本機 https.
+`package.json` 之 test 字串不變.假伺服器以 `basePath` 導向,不用 `axios.defaults.baseURL`(方案要擋它).`@binance/common` 2.4.5、2.5.2、2.5.6、2.5.7 之 `validateTLSUrl` 皆未被 REST 路徑呼叫(2.5.7 於 common 內只有定義與匯出,spot、derivatives 之 `dist` 無呼叫),http 可用;升版若啟用,改走本機 https.
 
 **改動範圍 → 測試檔**:本套件無瀏覽器 e2e;`src/` 任何改動跑全部離線測試.
 

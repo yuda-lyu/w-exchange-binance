@@ -198,7 +198,10 @@ import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 | `History`、`Trades` 之非時間值起訖(`true`、`false` 等,以上列 `ott`) | 當毫秒查(查成 1970-01-01 起) | 任何請求前拋 `invalid timeStart: must be earlier than timeEnd` | 起訖傳字串、`Date` 或毫秒 |
 | 下單回傳之時間欄(`opBinaContractMarket`、`opBinaContractMarketUnits`、`opBinaSpotMarket` 之 `timeStart`;`opBinaSpotLimit` 之 `time`、`timeStart`) | 交易所回覆缺欄、非數值為 `'Invalid Date'`,`null` 為呼叫當下之時間,`0`、負值為 1970-01-01 前後之時間;數字字串亦 `'Invalid Date'` | 缺欄、`null`、`0`、負值、非數值皆 `''`(與 `History`、`Trades` 之 `timeStr` 缺欄同);數字字串依其值格式化 | 以時間字串判斷者另判 `''`;勿以此欄當下單時間之保證 |
 | `History`、`Trades` 之 `timeStr` | 交易所欄位為負值、布林、陣列時為 1970-01-01 前後之字串,超出日期範圍為 `'Invalid Date'` | `''`(缺欄、`null`、`0` 前後相同) | 無 |
-
+| 位數設定:`st.digPrice`、`st.digSpotQuantity`(`opBinaSpotMarket`、`opBinaSpotLimit`)、`st.digPrice`、`st.digContractQuantity`(`opBinaContractMarket`;`opBinaContractMarketUnits` 只 `digPrice`) | 只判「非負整數」而照收 `Infinity`、`'0x10'`、`150` 等:`'0x10'`、`150` 使價格與數量被靜默改為整數(格式化改用 0 位),`Infinity` 於現貨買入成交後才拋原生 `RangeError`(已買入而未掛 OCO);訊息為 `must be a non-negative integer` | 須為 0～100 之有效整數(數字或數字字串;前後空白、`'8.0'` 照收),否則**送任何請求之前**拋 `invalid st.<鍵>: must be an integer from 0 to 100`;0～100 內之有效值下單內容不變.幣安之實際精度較窄,超出者由交易所以 -1111 拒(確定未執行) | 檢查設定之位數;勿比對舊訊息 |
+| 依金額定量之設定:`opBinaContractMarket` 之 `st.uTrade`、`st.notional`、`st.quantityLow` | 非數字之值(`'abc'`、`true` 等)視為未設定,`'0x10'` 當 16 | 未給(`undefined`、`null`、`''`)仍為未設定、不檢;給了而非有效數字即於送任何請求之前拋 `invalid st.<鍵>: must be a valid number` | 檢查設定;未設定者勿以非數字之字佔位 |
+| `opBinaContractMarket` 之下單金額過小 | `uTrade` 取至 2 位小數後為 0(如 `st.uTrade` 未設時傳 0.004)照走,於改槓桿、保證金模式、持倉模式之後才於取標記價階段失敗(`NOT_ENTERED`、`stage:'mark'`、`entry.reason:'quantityInvalid'`) | 取至 2 位小數後須 ≥ 0.01,否則送任何請求之前拋 `invalid uTrade: must be a number not less than 0.01 after rounding to 2 decimals` | 無(原即無法下單) |
+| `opBinaContractPlaceProtection` 之 `quantity`、`priceStopLoss`、`priceTakeProfit` | 以有效數字判定後**送原值**(`' 5 '`、`'1e3'`、`'+5'`、`'.5'` 原樣送交易所) | 送轉換值:一般十進位寫法者與原輸入相同(字串去頭尾空白);帶正負號、科學記號、省略整數或小數部分者展開為一般十進位字串(值不變,不經浮點) | 無(一般寫法不變) |
 固定設定:全部 client `timeout:3000`(暫定,單一常數 `BINA_TIMEOUT_MS`)、`retries:0`、`recvWindow:5000`、每請求新連線且回應後即關(不累積閒置連線).新增對外操作 `opBinaContractPlaceProtection`、`opBinaContractQueryOrderByClientId`.
 
 ### 呼叫端義務(本套件做不到)

@@ -7,6 +7,7 @@ import iseint from 'wsemi/src/iseint.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
+import { checkDigits } from './checkOrderParams.mjs'
 
 
 //以單位數定量: 數量 = units × 基礎單位數量q0(價格), q0為交易規則下之最小合法數量(步長之整數倍、不小於最小數量、名義不低於最小名義價值×(1+buffer)之最小值)
@@ -224,12 +225,10 @@ let checkContractBounds = (calcBaseUnitQuantity, rule, buffer, units, maxNotiona
  * @returns {Object} 回傳交易規則物件{stepSize,minQty,minNotional}, 各為Number
  */
 let getContractRule = (st) => {
-    let digContractQuantity = get(st, 'digContractQuantity', '')
+    //位數之有效範圍與訊息同下單參數之判定(R-ORDERPARAM, checkDigits)
+    let digContractQuantity = checkDigits(get(st, 'digContractQuantity'), 'st.digContractQuantity')
     let quantityLow = get(st, 'quantityLow', '')
     let notional = get(st, 'notional', '')
-    if (!iseint(digContractQuantity, { min: 0, max: 100 })) {
-        throw new Error(`invalid st.digContractQuantity: must be an integer from 0 to 100`)
-    }
     if (!isenum(quantityLow, { gt: 0 })) {
         throw new Error(`invalid st.quantityLow: must be a positive number`)
     }
@@ -237,7 +236,7 @@ let getContractRule = (st) => {
         throw new Error(`invalid st.notional: must be a positive number`)
     }
     return {
-        stepSize: Number(`1e-${cint(digContractQuantity)}`),
+        stepSize: Number(`1e-${digContractQuantity}`),
         minQty: cdbl(quantityLow),
         minNotional: cdbl(notional),
     }

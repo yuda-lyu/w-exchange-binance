@@ -3,7 +3,7 @@ import cdbl from 'wsemi/src/cdbl.mjs'
 import dig from 'wsemi/src/dig.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import isp0int from 'wsemi/src/isp0int.mjs'
+import { checkDigits } from './checkOrderParams.mjs'
 import { sendBina, shapeObj, toBinaOpError } from './classifyBinaErr.mjs'
 import formatBinaTime from './formatBinaTime.mjs'
 import { getBinaSpotClient } from './getBinaClient.mjs'
@@ -19,7 +19,7 @@ let REG_TDID_SPOT = /^[A-Za-z0-9-]{1,30}$/
  * 僅第一階段: 依forTest選端點與金鑰(預設測試端點), 帶自訂ID, 錯誤帶execState; 現貨未實測, 未知回查與冪等規則屬第二階段, 不宣稱與合約同級
  * 狀態未知時拋BinaOpError(err.outcome='OTOCO_FAILED', err.execState='unknown', err.state.listClientOrderId), 呼叫端以該ID自行查清, 不得盲目重送
  *
- * @param {Object} st 設定物件, 用binance.basePathSpot、basePathSpotTest、apiSpot、apiSpotTest
+ * @param {Object} st 設定物件, 用binance.basePathSpot、basePathSpotTest、apiSpot、apiSpotTest; digPrice、digSpotQuantity須為0~100之有效整數(無效即於送任何請求之前拋)
  * @param {Function} ott 時間函數
  * @param {String} tdid 交易識別字, ^[A-Za-z0-9-]{1,30}$, 實際ID為tdid_OTOCO
  * @param {Number|String} price 限價(有效數字)
@@ -39,15 +39,9 @@ let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss
         throw new Error(`invalid tdid: must be a string of 1 to 30 characters from A-Z a-z 0-9 -`)
     }
 
-    //params
-    let digPrice = get(st, 'digPrice', '')
-    let digSpotQuantity = get(st, 'digSpotQuantity', '')
-    if (!isp0int(digPrice)) {
-        throw new Error(`invalid st.digPrice: must be a non-negative integer`)
-    }
-    if (!isp0int(digSpotQuantity)) {
-        throw new Error(`invalid st.digSpotQuantity: must be a non-negative integer`)
-    }
+    //params, 位數須為0~100之有效整數(R-ORDERPARAM), 於送單前判定, 其後只用轉換值
+    let digPrice = checkDigits(get(st, 'digPrice'), 'st.digPrice')
+    let digSpotQuantity = checkDigits(get(st, 'digSpotQuantity'), 'st.digSpotQuantity')
 
     //check
     if (!isenum(price) || cdbl(price) <= 0) {

@@ -1,19 +1,18 @@
 import get from 'lodash-es/get.js'
-import cdbl from 'wsemi/src/cdbl.mjs'
 import dig from 'wsemi/src/dig.mjs'
-import isnum from 'wsemi/src/isnum.mjs'
-import isp0int from 'wsemi/src/isp0int.mjs'
+import isenum from 'wsemi/src/isenum.mjs'
+import { checkDigits, readOptNum } from './checkOrderParams.mjs'
 
 
 //數字轉為放大1e8之BigInt整數, 供整數運算避免浮點誤差(標記價API回傳至多8位小數)
 let toBig = (v) => {
-    return BigInt(Math.round(cdbl(v) * 1e8))
+    return BigInt(Math.round(Number(v) * 1e8))
 }
 
 
-//notional非數字或<=0視為未設定
+//notional非有效數字或<=0視為未設定(呼叫端已以readOptNum判定給了而無效者)
 let hasNotional = (notional) => {
-    return isnum(notional) && cdbl(notional) > 0
+    return isenum(notional) && Number(notional) > 0
 }
 
 
@@ -23,7 +22,7 @@ let checkUTradeNotional = (uTrade, notional) => {
     if (!hasNotional(notional)) {
         return
     }
-    if (cdbl(uTrade) < cdbl(notional)) {
+    if (Number(uTrade) < Number(notional)) {
         throw new Error(`invalid uTrade: must not be less than notional`)
     }
 }
@@ -34,41 +33,46 @@ let checkUTradeNotional = (uTrade, notional) => {
 //因uTrade>=notional, 補1個step後名義必>uTrade>=notional, 故數量至多比uTrade多1個step
 //取整後不足quantityLow或為0則拋錯不補量, 避免金額遠不足1個step時被放大成1個step
 //交易所之MIN_NOTIONAL對MARKET單以標記價計算, 不足回-4164; reduce-only單(止盈止損)不受限
+//參數判定(R-ORDERPARAM): uTrade、price須為大於0之有效數字, digContractQuantity須為0~100之有效整數, opt.quantityLow、opt.notional未給(undefined、null、'')不檢、給了須為有效數字; 無效即拋, 其後只用轉換值
 let calcContractQuantity = (uTrade, price, digContractQuantity, opt = {}) => {
 
-    //quantityLow, notional, 非數字則不檢
-    let quantityLow = get(opt, 'quantityLow', '')
-    let notional = get(opt, 'notional', '')
-
     //check
-    if (!isnum(uTrade) || cdbl(uTrade) <= 0) {
+    if (!isenum(uTrade, { gt: 0 })) {
         throw new Error(`invalid uTrade: must be a positive number`)
     }
-    if (!isnum(price) || cdbl(price) <= 0) {
+    if (!isenum(price, { gt: 0 })) {
         throw new Error(`invalid price: must be a positive number`)
     }
-    if (!isp0int(digContractQuantity)) {
-        throw new Error(`invalid digContractQuantity: must be a non-negative integer`)
-    }
+    let d = checkDigits(digContractQuantity, 'digContractQuantity')
+
+    //quantityLow, notional, 未給則不檢(null)
+    let quantityLow = readOptNum(get(opt, 'quantityLow'), 'opt.quantityLow')
+    let notional = readOptNum(get(opt, 'notional'), 'opt.notional')
+
+    //轉換值
+    uTrade = Number(uTrade)
+    price = Number(price)
+
+    //check
     checkUTradeNotional(uTrade, notional)
 
-    //整數運算: U=uTrade*1e8, P=price*1e8, D=10^digContractQuantity, 取整步數k=floor(U*D/P), BigInt除法即無條件捨去
+    //整數運算: U=uTrade*1e8, P=price*1e8, D=10^d, 取整步數k=floor(U*D/P), BigInt除法即無條件捨去
     //須用**次方而非^: JS的^是XOR會把數量級錯位
     let U = toBig(uTrade)
     let P = toBig(price)
-    let D = BigInt(10) ** BigInt(digContractQuantity)
+    let D = BigInt(10) ** BigInt(d)
     let k = U * D / P
 
     //toQuantity
     let toQuantity = (kk) => {
-        return dig(Number(kk) / Number(D), digContractQuantity)
+        return dig(Number(kk) / Number(D), d)
     }
 
     //quantity
     let quantity = toQuantity(k)
 
     //check quantityLow, 不足則拋錯不補量
-    if (cdbl(quantity) < cdbl(quantityLow)) {
+    if (quantityLow !== null && Number(quantity) < quantityLow) {
         throw new Error(`invalid quantity: must not be less than quantityLow`)
     }
     if (k <= BigInt(0)) {

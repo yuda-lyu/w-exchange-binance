@@ -3,6 +3,7 @@ import cdbl from 'wsemi/src/cdbl.mjs'
 import delay from 'wsemi/src/delay.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import callBinaRead from './callBinaRead.mjs'
+import { toPlainNum } from './checkOrderParams.mjs'
 import { BinaOpError, classifyBinaErr, shapePositions, toBinanceInfo } from './classifyBinaErr.mjs'
 import getBinaClient from './getBinaClient.mjs'
 import { REG_TDID } from './opBinaContractMarket.mjs'
@@ -26,7 +27,7 @@ import { getPosAmt } from './reconcileBinaOrder.mjs'
  * @param {Object} st 設定物件
  * @param {String} tdid 交易識別字, 實際ID為tdid_SL、tdid_TP
  * @param {String} mode 'long'或'short'
- * @param {Number|String} quantity 數量(有效數字), 大於0
+ * @param {Number|String} quantity 數量(有效數字), 大於0; 送轉換值(一般十進位寫法者同原輸入, 帶正負號、科學記號、前後空白者展開為一般十進位字串), 以下兩價同
  * @param {Number|String} priceStopLoss 止損觸發價(有效數字), 大於0
  * @param {Number|String} priceTakeProfit 止盈觸發價(有效數字), 大於0
  * @param {Object} [opt={}] forceTest, onTrace
@@ -50,6 +51,11 @@ let opBinaContractPlaceProtection = async(st, tdid, mode, quantity, priceStopLos
     if (!isenum(priceTakeProfit) || cdbl(priceTakeProfit) <= 0) {
         throw new Error(`invalid priceTakeProfit: must be a positive number`)
     }
+
+    //轉換值(R-ORDERPARAM): 送單只用轉換值, 一般十進位寫法者與原輸入相同, 帶正負號、科學記號、前後空白、省略整數或小數部分者展開為一般十進位字串(值不變)
+    quantity = toPlainNum(quantity)
+    priceStopLoss = toPlainNum(priceStopLoss)
+    priceTakeProfit = toPlainNum(priceTakeProfit)
 
     //client
     let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)

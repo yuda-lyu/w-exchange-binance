@@ -24,7 +24,7 @@ import { runContractMarket } from './opBinaContractMarket.mjs'
  *
  * 成功回傳之欄位同opBinaContractMarket, 末尾另帶units與unit; 其中uTrade為計畫名義(數量 × 標記價, 2位小數; 部分成交而成功回傳時仍為全量之計畫值, 實際以uTradeReal為準), opBinaContractMarket之uTrade則為輸入之下單金額
  *
- * @param {Object} st 設定物件
+ * @param {Object} st 設定物件, digPrice須為0~100之有效整數(無效即於送任何請求之前拋)
  * @param {Function} ott 時間函數
  * @param {String} mode 'long'或'short'
  * @param {String} tdid 交易識別字, ^[.A-Z:/a-z0-9-]{1,30}$

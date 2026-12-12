@@ -4,7 +4,7 @@ import dig from 'wsemi/src/dig.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import isp0int from 'wsemi/src/isp0int.mjs'
+import { checkDigits } from './checkOrderParams.mjs'
 import { BinaOpError, sendBina, shapeObj, toBinaOpError } from './classifyBinaErr.mjs'
 import formatBinaTime from './formatBinaTime.mjs'
 import { getBinaSpotClient } from './getBinaClient.mjs'
@@ -35,7 +35,7 @@ let truncQty = (v, d) => {
  * err.outcome: BUY_FAILED(買入失敗或未知, err.execState區分), BUY_ZERO_FILL(零成交), BUY_UNPROTECTABLE(已買入而數量或金額不足以掛OCO, err.execState為'executed'), OCO_FAILED(已買入而OCO失敗, err.execState為'executed', err.state.buy帶買入資訊, err.state.oco.execState區分OCO確定未掛或未知)
  * 狀態未知時呼叫端以err.state內之自訂ID自行查清, 不得盲目重送
  *
- * @param {Object} st 設定物件, 用binance.basePathSpot、basePathSpotTest、apiSpot、apiSpotTest
+ * @param {Object} st 設定物件, 用binance.basePathSpot、basePathSpotTest、apiSpot、apiSpotTest; digPrice、digSpotQuantity須為0~100之有效整數(無效即於送任何請求之前拋)
  * @param {Function} ott 時間函數
  * @param {String} tdid 交易識別字, ^[A-Za-z0-9-]{1,30}$, 實際ID為tdid_BUY、tdid_OCO
  * @param {Number|String} uTrade 下單金額(有效數字), 不低於6
@@ -54,15 +54,9 @@ let opBinaSpotMarket = async(st, ott, tdid, uTrade, rTakeProfit, rStopLoss, opt 
         throw new Error(`invalid tdid: must be a string of 1 to 30 characters from A-Z a-z 0-9 -`)
     }
 
-    //params
-    let digPrice = get(st, 'digPrice', '')
-    let digSpotQuantity = get(st, 'digSpotQuantity', '')
-    if (!isp0int(digPrice)) {
-        throw new Error(`invalid st.digPrice: must be a non-negative integer`)
-    }
-    if (!isp0int(digSpotQuantity)) {
-        throw new Error(`invalid st.digSpotQuantity: must be a non-negative integer`)
-    }
+    //params, 位數須為0~100之有效整數(R-ORDERPARAM), 於送單前判定, 其後只用轉換值(買入成交後之截位與OCO價格之格式化因而不會拋錯)
+    let digPrice = checkDigits(get(st, 'digPrice'), 'st.digPrice')
+    let digSpotQuantity = checkDigits(get(st, 'digSpotQuantity'), 'st.digSpotQuantity')
 
     //check uTrade
     if (!isenum(uTrade) || cdbl(uTrade) < 6) {

@@ -63,3 +63,27 @@
 - **`index.d.ts` 之 REST 型別常帶 `$1` 後綴,不帶後綴者是 WebSocket 版**:以 `\w+` 取型別名會取到 WebSocket 版而誤報合約 `newAlgoOrder` 有差(實際 REST 版未變).
 - **mocha 之 JSON reporter 遇失敗斷言之實際值與期望值型別不同且其一為 `BigInt` 時自身崩潰**(離開碼 0、無結果檔、無輸出;兩者皆 `BigInt` 則正常),`npm test` 之 spec reporter 正常;值為 `BigInt` 者用 `assert.ok(a === b, '固定訊息')`.
 - **大版號升級而執行碼幾乎未變**:spot 34.1.1 → 35.0.1 之 `dist/index.mjs` 只差版本字串與註解,破壞性變更在型別與文件;型別比對之外以新舊相依樹對拍請求與回傳(30 情境 71 請求,0 差).
+
+## 2026-12-12 下單參數於送單前嚴格判定(R-ORDERPARAM)
+
+- **wsemi 之寬鬆判定收 `Infinity` 與 `'0x10'`**:`isp0int`、`isint`、`isnum` 皆收,`cdbl('0x10')` 得 16;小數位數一律以 `iseint(v, { min, max })` 判定(不收 `Infinity`、`'0x10'`、`BigInt`、包裝物件;收 `' 3 '`、`'3.0'`、`'1.5e1'`、`'+3'`),判定後用 `Number(v)`.數量與價格以 `isenum`(不收 `'0x10'`、`'Infinity'`、`''`、`' '`).
+- **wsemi `dig(v, idig)` 之 `idig` 無效時靜默以 0 位格式化**:`dig(1.5,'0x2')`、`dig(1.5,Infinity)`、`dig(1.5,150)` 皆得 `'2'`;小數位數若未先嚴格判定,錯值不拋錯而是送出被捨入之數量.
+- **`@binance/common` 2.5.6 對數字型參數展開指數形,字串原樣送出**:REST 組請求時對 query 與 body 參數呼叫 `normalizeScientificNumbers`,只展開 number 型(`5e-7` → `'0.0000005'`),字串型 `'5e-7'` 原樣.故 MarketEntry(`cdbl(qty)` 後為數字)修前即送一般十進位;PlaceProtection(原樣字串)才須自行轉換.修前紅測試在修前版綠時,先查缺陷是否真的存在,不是改測試將就.
+- **基準全套跑在 HEAD 之鏡像**:工作樹已有本輪改動時,以 `git archive HEAD` 解出之鏡像跑改前全套(相依向上解析至 repo 根之 `node_modules`).測試閘之排他鎖排隊中途停止會留下殘留鎖,以閘工具之回收殘留指令收回,不手動刪鎖目錄.
+- **變異工具就地改寫 `src/`,其執行期間不可由 `src/` 取原碼**:同時跑之等價對拍腳本讀到當下之變異,得出「原碼對有效輸入回空字串」之假差異.對拍之原碼與變異碼一律由變異工具之改前備份(輸出夾之 `orig/src`)建鏡像,並先以規格之已知值自檢原碼(如 22U、價 3000、3 位得 `0.007`),不符即中止.
+- **存活變異之分辨**(本輪 214 項存活 12):`hasNotional` 之 `> 0` 改 `>= 0`、`> -1`、`&&` 改 `||` 三項等價——`uTrade > 0` 且 `P × k > 0`,`notional ≤ 0` 生效與否皆無可觀察之差;但 `> 0` 改 `> 1` 與 `uTrade` 之 `gt: 0` 改 `gt: 1` 為缺口(既有案之金額與門檻皆大於 1),補 0～1 之值後殺死.`toPlainNum` 之負號分支套件內無呼叫端走到(皆先判大於 0),仍屬函數之契約,以單元案補;其 `p < 1`、`p > ds.length`、`slice(0, p)` 之邊界變異為等價(邊界上補 0 個字元).`uTrade < st.uTrade` 改 `<=` 為缺口(無恰等於之案).等價皆以 10～20 萬筆隨機對拍差異 0 為證,並以同批之缺口變異為正對照(須有差異).
+
+## 2026-12-12 升 spot 35.0.2、derivatives 39.0.8、common 2.5.7
+
+- **變更紀錄只寫一句(spot 35.0.2「Resolve security vulnerabilities」)時,以新舊發布包逐檔比對取代猜測**:`npm pack` 兩版後逐檔 `cmp`,spot 之 `dist/index.mjs`、`index.js` 只差版本字串,`index.d.ts`、`chunk.mjs`、README 相同,`package.json` 只差版本與 common 釘版,sourcemap 只差內嵌之 `package.json`;故安全修正不在發布包內,不臆測其內容,如實記「發布包無差異」.
+- **以行號界定 REST 區**:common 2.5.7 之 `dist/index.mjs` 第 1～1026 行與 2.5.6 逐位相同,其後之差異全在 `WebsocketCommon`、`WebsocketAPIBase`、`WebsocketStreamsBase`;REST 關鍵函式(`RequestSigner`、`buildQueryString`、`normalizeScientificNumbers`、`httpRequestFunction`、`sendRequest`)與錯誤類別皆在該區內.判「REST 路徑未變」要用此種可重驗之界線,不以「CHANGELOG 只提 WebSocket」為據.
+- **派工稱「只升 common 釘版」未必全對**:derivatives 39.0.8 實際另有註解與選填型別 `TW_EQUITY?`(只在 `tradingSchedule` 之回應型別);判 `.d.ts` 之非註解差異要逐 hunk 看,不以「只有註解」帶過.
+- **對拍工具入包**:前次之對拍腳本隨 `./tmp/` 結案而刪,本次須重寫;改放 `test/tools/sdkTreeDiff/`(`mkTree.mjs` 複製樹、`runScenarios.mjs` 跑 56 個情境、`cmpRuns.mjs` 比對與自檢、`runSuite.mjs` 記錄全套之請求),並以 `api-binaFakeSdkTreeDiff.test.mjs` 守其自檢.
+- **對拍之記錄點在假伺服器端**:掛 `http.Server.prototype.emit` 記請求之原始標頭序列、本文與回應,不改請求處理;SDK 之 user-agent 含 `@binance/<套件>/<版>`,新舊樹必不同,比對時只把版號換占位並另列各側版號,套件名與其餘標頭逐字比.簽章值隨時戳而變,不比簽章值,改以假密鑰重算 HMAC(161 筆全符,`sigOk` 納入比對).
+- **對拍工具之鑑別力**:`--selfcheck` 植入 12 種變異(少一個請求、少一個情境、多一個請求、改查詢數字、改標頭、改回傳數字、改回應數字、換次序、改套件名、簽章不符、少一個標頭、改狀態碼)須全判不同;同樹兩次互比 0 差才採信新舊互比.
+- **整檔對拍首次比對即遇同樹雜訊**:`runSuite.mjs` 對 `api-binaFakeOrderParams` 之舊樹與新樹互比出 5 項差異,全是 `opBinaContractMarketEntry` 自產之委託單號 `me-<毫秒>-<genID(8)>` 之隨機 8 碼(固定單號之 56 個情境不會遇到).處置:比對器只遮此一形狀(前綴、毫秒位置、碼長 8、字元集 0-9A-Za-z 皆須吻合),自檢另加三案——隨機碼不同須判相同(正向)、碼長 7 須判不同、前綴 `xe-` 須判不同(負向)——當時共 16 案(後續整套對拍再加,現為 21 案,見下);遮蔽後再比,新舊 0 差.教訓:對拍之正規化遮蔽依輸入而增,新輸入來源一律先做同樹互比再採信,不於看到差異時整批放寬.
+- **整套對拍之三類差異與判讀**(各樹整套約 2 萬請求):①測試自己組之編號含毫秒或 pid(`tdid-res-<毫秒>_…`、`rt-<pid>-…`;毫秒後緊接底線時 `\b` 不成立,改以「前後非數字」為界)——各窄遮一種並加自檢;②輪詢次數隨負載而變(同一棵樹跑兩次即有 346 組請求數不同,多出者全為唯讀 `GET order`/`GET algoOrder`),比對器改為「短側須為長側之子序列」才歸「僅請求數不同」,否則歸內容不同(自檢 M19:多一個請求且另一請求被改須判內容不同);③簽章核對有一筆不符,來自刻意以 `apiSecret: 'x'` 建客戶端之測試案,新舊相同.判讀順序:先看「內容不同」須為 0,再看僅請求數不同者之種類與方向是否與同樹互比相同.自檢現為 21 案.
+- **樹內之測試與本庫之測試須串行,`quiet-run --lock` 不保證互斥**:該鎖以 `--cwd` 所屬套件計,對 `./tmp/<樹>/` 下之複本(`--cwd` 指向該樹)與本庫根是兩把鎖;兩邊同時跑會搶假伺服器之固定埠 8297,現形為 `EADDRINUSE`(本輪一次最終全套因此 22 案失敗,埠釋放後重跑 444/18/0).作法:樹內與本庫之測試寫在同一個腳本內依序執行(每次各自 `quiet-run --lock`),不分頭背景起;起前以 `netstat -ano | grep :8297` 確認埠已空.
+- **複製樹須含測試會讀之根目錄檔**:舊樹第一次整套有 2 案失敗(讀 `README.md`、`toolg/gDistRollup.mjs`),新樹有 1 案(讀 `sgud/rule/rulebook.md`),皆因複本缺檔而非 SDK;`mkTree.mjs` 已補複製 `README.md`、`sgud/`、`toolg/`.建樹後先跑一次整套確認全綠才當對拍之基準.
+- **`npm i` 之副作用**:會在 `package.json` 末尾補換行,並把 `package-lock.json` 根之版號同步為 `package.json` 之版號(HEAD 之鎖檔根為 1.0.92 而 `package.json` 為 1.0.93);本輪還原此二項,使差異只剩三個 SDK.另 npm 12 之 `install-scripts` 警告(`@parcel/watcher`)為既有套件之常駐警告,本次未重裝它(`changed 3 packages`).
+- **舊樹須於升版前複製**:`node_modules` 約 254 MB、687 個套件,複製約 40 秒;升版後才想比對舊版時只能另裝舊版,故升版前先 `mkTree`.
