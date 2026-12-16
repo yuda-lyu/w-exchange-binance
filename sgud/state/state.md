@@ -18,7 +18,7 @@
 | 殘單判定 | 已做 | R-RESIDUAL | `test/api-binaFakeResidual.test.mjs` |
 | 查詢(QueryOrderInfo、QueryOrderByClientId、History、Trades) | 已做 | R-READ | `test/api-binaFakeRead.test.mjs` |
 | 現貨第一階段 | 已做;未實測 | R-CLIENT、R-ERRCLASS | `test/api-binaFakeSpot.test.mjs` |
-| SDK 升版相容(spot 35.0.2、derivatives 39.0.8、common 2.5.7;2026-12-12 由 35.0.1、39.0.7、2.5.6 升) | 已做;站點無須改呼叫(2026-12-08、2026-12-12 兩次升版 `src/` 皆未改);新舊相依樹對拍工具入包(`test/tools/sdkTreeDiff/`,作法見 R-SDK〈對拍工具〉);`dist/` 內打包之 SDK 待發布流程重建才換新;合約成交明細 `commissionAsset` 之 `null` 正規化為 `''` | R-SDK | `test/api-binaFakeSdkCompat.test.mjs`、`test/api-binaFakeSdkTreeDiff.test.mjs` |
+| SDK 升版相容(spot 35.0.3、derivatives 39.0.9、common 2.5.8;2026-12-16 由 35.0.2、39.0.8、2.5.7 升,發布包只差版本字串) | 已做;站點無須改呼叫(2026-12-08、2026-12-12、2026-12-16 三次升版 `src/` 皆未改);新舊相依樹對拍工具入包(`test/tools/sdkTreeDiff/`,作法見 R-SDK〈對拍工具〉);`dist/` 內打包之 SDK 待發布流程重建才換新;合約成交明細 `commissionAsset` 之 `null` 正規化為 `''` | R-SDK | `test/api-binaFakeSdkCompat.test.mjs`、`test/api-binaFakeSdkTreeDiff.test.mjs` |
 | 連外測試 | 明確啟用(`BINA_LIVE_TEST=1`) | R-TEST | `test/api-binaDemo*.test.mjs` |
 | 日期與時間處理(不自留時間函數:`ott`、`nowTpeStr`、`nowTpeStrp` 取 `w-trade-backtest/src/ott.mjs`,`src/ott.mjs` 已刪;曆法運算用 wsemi;下限 w-trade-backtest 1.1.71、wsemi 1.9.99) | 已做(README〈Breaking changes〉已記) | R-DATE | `test/api-binaFakeHostTz.test.mjs`、`test/unit-ott.test.mjs` |
 | 回傳之時間字串欄(下單類、History、Trades)缺值回 `''` | 已做(README〈Breaking changes〉已記) | R-DATE 規則 6 | `test/api-binaFakeRespTime.test.mjs` |

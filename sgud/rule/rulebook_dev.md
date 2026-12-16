@@ -34,6 +34,16 @@ npm ls @binance/common                              # 各 SDK 實際載入之版
 4. 正規化只有:毫秒時間與 ISO 時間字串(依執行時刻而變)、query 之 `timestamp` 與 `signature` 值(簽章另以假密鑰重算,`sigOk` 不符即為差異)、user-agent 之 SDK 版號(各側版號另列)、本套件自產之委託單號 `me-<毫秒>-<8 碼>` 之隨機 8 碼(`opBinaContractMarketEntry` 以 `genID(8)` 產生)、測試自身組之編號 `tdid-res-<毫秒>_…` 之毫秒(毫秒後緊接底線亦遮,判界為「前後非數字」)與 `rt-<pid>-…` 之 pid(整檔對拍時同樹互比即出現,故只遮此些形狀,前綴、碼長、字元集、其後字樣不符者仍逐字比);套件名與其餘標頭、標頭次序皆逐字比.不偵測毫秒時間與 `timestamp` 之具體數值.
 5. 測試檔之請求另可比(整套或指定檔):於各樹之根(工作目錄)以 `node test/tools/sdkTreeDiff/runSuite.mjs <輸出.jsonl> [測試檔…]` 預載錄製鉤子跑 mocha(未指定測試檔則跑全部 `test/*.test.mjs`),記錄假伺服器收到之請求與回應,再 `node test/tools/sdkTreeDiff/cmpRuns.mjs --suite <A.jsonl> <B.jsonl>`(以假伺服器情境編號分組;差異時離開碼 1);同樣先以同樹兩次互比校準,全套比對須注意測試自身之時序與亂數雜訊(第 4 點之遮蔽只涵蓋已知形狀,新出現者逐項判讀後才擴充,不整批放寬).
 
+**2026-12-16 升級至 spot 35.0.3、derivatives 39.0.9、common 2.5.8 之逐項結果**(主控升 lock;升版前實際載入 35.0.2、39.0.8、共用之 common 2.5.7,無巢狀副本;升版後 `npm ls` 同為單一份 common 2.5.8;`npm i` 只變此三套件;`package.json` 宣告維持 `^` 形式):
+
+| 變更 | 本套件 | 處置 |
+|---|---|---|
+| common 2.5.8 | 新舊發布包 `diff -rq`:只有 `package.json` 不同,且只差版本號;`dist/` 逐位相同 | 無 |
+| spot 35.0.3、derivatives 39.0.9 | 新舊發布包逐檔比對:`dist/index.mjs`、`index.js` 只差第 6 行 `var version`;sourcemap 與 `package.json` 隨之(`package.json` 另只差 common 釘版 2.5.7 → 2.5.8);型別檔、README 完全相同 | 無 |
+| user-agent 標頭 | 隨 SDK 版本而變 | 無 |
+
+新舊相依樹之對拍(上列〈對拍工具〉)本次**省略**:三件之執行碼除版本字串外逐位相同,對拍只能得到 user-agent 之差異(比對以 `npm pack` 新舊兩版解開後 `diff -rq` 與逐檔 `diff`).全套 502 passing、18 pending(需連外之 Demo 案)、0 failing.`src/` 未改.
+
 **2026-12-12 升級至 spot 35.0.2、derivatives 39.0.8、common 2.5.7 之逐項結果**(升版前實際載入:spot 35.0.1、derivatives 39.0.7,兩者共用根目錄之 common 2.5.6,無巢狀副本;升版後 `npm ls` 同為單一份 common 2.5.7;`npm i` 只變此三套件,axios 1.22.0、ws 8.21.0、json-with-bigint 3.5.8 未動;`package.json` 宣告維持 `^` 形式):
 
 | 變更 | 本套件 | 處置 |
