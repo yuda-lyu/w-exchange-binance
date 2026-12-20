@@ -1,6 +1,6 @@
 {
   "name": "w-exchange-binance",
-  "version": "1.0.102",
+  "version": "1.0.103",
   "description": "幣安合約下單、取消、查詢與現貨買入下單之操作封裝",
   "main": "dist/w-exchange-binance.umd.js",
   "dependencies": {
@@ -9,8 +9,8 @@
     "@binance/spot": "^35.0.3",
     "axios": "^1.22.0",
     "json5": "^2.2.3",
-    "w-trade-backtest": "^1.1.86",
-    "wsemi": "^1.9.119"
+    "w-trade-backtest": "^1.1.87",
+    "wsemi": "^1.9.120"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.41"
