@@ -1753,7 +1753,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="cancelBinaSingle.mjs.html">cancelBinaSingle.mjs</a>, <a href="cancelBinaSingle.mjs.html#line239">line 239</a>
+        <a href="cancelBinaSingle.mjs.html">cancelBinaSingle.mjs</a>, <a href="cancelBinaSingle.mjs.html#line236">line 236</a>
     </li></ul></dd>
     
 
@@ -1912,7 +1912,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="cancelBinaSingle.mjs.html">cancelBinaSingle.mjs</a>, <a href="cancelBinaSingle.mjs.html#line64">line 64</a>
+        <a href="cancelBinaSingle.mjs.html">cancelBinaSingle.mjs</a>, <a href="cancelBinaSingle.mjs.html#line61">line 61</a>
     </li></ul></dd>
     
 
@@ -4399,7 +4399,7 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
 
     
 
-    <h4 class="name" id="getBinaClient"><span class="type-signature"></span>getBinaClient<span class="signature">(st, opt<span class="signature-attributes">opt</span>, cfg<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+    <h4 class="name" id="getBinaClient"><span class="type-signature"></span>getBinaClient<span class="signature">(st, rd, cfg<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
 
@@ -4415,7 +4415,7 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="getBinaClient.mjs.html">getBinaClient.mjs</a>, <a href="getBinaClient.mjs.html#line117">line 117</a>
+        <a href="getBinaClient.mjs.html">getBinaClient.mjs</a>, <a href="getBinaClient.mjs.html#line116">line 116</a>
     </li></ul></dd>
     
 
@@ -4520,14 +4520,14 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
                 </td>
             
 
-            <td class="description last"><p>設定物件</p></td>
+            <td class="description last"><p>設定物件, 端點旗標st.forTestAll、st.binance.forTest給了而非布林即拋</p></td>
         </tr>
 
     
 
         <tr>
             
-                <td class="name"><code>opt</code></td>
+                <td class="name"><code>rd</code></td>
             
 
             <td class="type">
@@ -4543,8 +4543,6 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
             
                 <td class="attributes">
                 
-                    &lt;optional><br>
-                
 
                 
 
@@ -4555,12 +4553,10 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
             
                 <td class="default">
                 
-                    <code>{}</code>
-                
                 </td>
             
 
-            <td class="description last"><p>opt.forceTest</p></td>
+            <td class="description last"><p>呼叫端opt之讀取器(wsemi之getOptReader), 讀opt.forceTest: 給了而非布林即拋, opt本身非一般物件即拋</p></td>
         </tr>
 
     
@@ -4653,7 +4649,7 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
 
     
 
-    <h4 class="name" id="getBinaSpotClient"><span class="type-signature"></span>getBinaSpotClient<span class="signature">(st, opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+    <h4 class="name" id="getBinaSpotClient"><span class="type-signature"></span>getBinaSpotClient<span class="signature">(st, rd)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
 
@@ -4669,7 +4665,7 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="getBinaClient.mjs.html">getBinaClient.mjs</a>, <a href="getBinaClient.mjs.html#line151">line 151</a>
+        <a href="getBinaClient.mjs.html">getBinaClient.mjs</a>, <a href="getBinaClient.mjs.html#line150">line 150</a>
     </li></ul></dd>
     
 
@@ -4729,11 +4725,7 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
         <th>Type</th>
 
         
-        <th>Attributes</th>
-        
 
-        
-        <th>Default</th>
         
 
         <th class="last">Description</th>
@@ -4759,29 +4751,17 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
             </td>
 
             
-                <td class="attributes">
-                
-
-                
-
-                
-                </td>
-            
 
             
-                <td class="default">
-                
-                </td>
-            
 
-            <td class="description last"><p>設定物件</p></td>
+            <td class="description last"><p>設定物件, 端點旗標st.forTestAll、st.binance.forTest給了而非布林即拋</p></td>
         </tr>
 
     
 
         <tr>
             
-                <td class="name"><code>opt</code></td>
+                <td class="name"><code>rd</code></td>
             
 
             <td class="type">
@@ -4795,26 +4775,10 @@ retryRead: 讀取類可否由本套件重試</p></li></ul></dd>
             </td>
 
             
-                <td class="attributes">
-                
-                    &lt;optional><br>
-                
-
-                
-
-                
-                </td>
-            
 
             
-                <td class="default">
-                
-                    <code>{}</code>
-                
-                </td>
-            
 
-            <td class="description last"><p>opt.forceTest</p></td>
+            <td class="description last"><p>呼叫端opt之讀取器(wsemi之getOptReader), 讀opt.forceTest: 給了而非布林即拋, opt本身非一般物件即拋</p></td>
         </tr>
 
     
@@ -5922,6 +5886,9 @@ alreadyClosed只在查得終局時為true; NOT_FOUND不設(剛掛之algo有查�
 <span class="param-type">Number</span>
 |
 
+<span class="param-type">BigInt</span>
+|
+
 <span class="param-type">Object</span>
 
 
@@ -5945,7 +5912,7 @@ alreadyClosed只在查得終局時為true; NOT_FOUND不設(剛掛之algo有查�
                 </td>
             
 
-            <td class="description last"><p>交易所ID(數字字串或安全整數), 或{ algoId }、{ clientAlgoId }</p></td>
+            <td class="description last"><p>交易所ID(數字字串、BigInt或安全整數; 大於安全整數之數字已失真, 無效), 或{ algoId }、{ clientAlgoId }(各鍵給了而無效即拋, 即使另一個有效; 兩者皆有效時以clientAlgoId撤)</p></td>
         </tr>
 
     
@@ -5985,7 +5952,7 @@ alreadyClosed只在查得終局時為true; NOT_FOUND不設(剛掛之algo有查�
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -6202,7 +6169,7 @@ alreadyClosed只在查得終局時為true; NOT_FOUND不設(剛掛之algo有查�
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -6419,7 +6386,7 @@ alreadyClosed只在查得終局時為true; NOT_FOUND不設(剛掛之algo有查�
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -6615,6 +6582,9 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
 <span class="param-type">Number</span>
 |
 
+<span class="param-type">BigInt</span>
+|
+
 <span class="param-type">Object</span>
 
 
@@ -6638,7 +6608,7 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
                 </td>
             
 
-            <td class="description last"><p>交易所ID(數字字串或安全整數), 或{ orderId }、{ clientOrderId }</p></td>
+            <td class="description last"><p>交易所ID(數字字串、BigInt或安全整數; 大於安全整數之數字已失真, 無效), 或{ orderId }、{ clientOrderId }(各鍵給了而無效即拋, 即使另一個有效; 兩者皆有效時以clientOrderId撤)</p></td>
         </tr>
 
     
@@ -6678,7 +6648,7 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -6751,7 +6721,7 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opBinaContractCancelResidualOrders.mjs.html">opBinaContractCancelResidualOrders.mjs</a>, <a href="opBinaContractCancelResidualOrders.mjs.html#line75">line 75</a>
+        <a href="opBinaContractCancelResidualOrders.mjs.html">opBinaContractCancelResidualOrders.mjs</a>, <a href="opBinaContractCancelResidualOrders.mjs.html#line76">line 76</a>
     </li></ul></dd>
     
 
@@ -6896,7 +6866,7 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace; 全部下傳</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace; 各子操作沿用本次讀得之端點與回調</p></td>
         </tr>
 
     
@@ -7110,7 +7080,7 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -7136,7 +7106,7 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
 
         
 <div class="param-desc">
-    <p>resolve單陣列</p>
+    <p>resolve單陣列, 普通單之orderId與algo單之algoId為數字, 大於安全整數者為BigInt; algo單之orderId為字串; 整個單物件可傳入撤單</p>
 </div>
 
 
@@ -7193,7 +7163,7 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opBinaContractMarket.mjs.html">opBinaContractMarket.mjs</a>, <a href="opBinaContractMarket.mjs.html#line57">line 57</a>
+        <a href="opBinaContractMarket.mjs.html">opBinaContractMarket.mjs</a>, <a href="opBinaContractMarket.mjs.html#line59">line 59</a>
     </li></ul></dd>
     
 
@@ -7563,7 +7533,7 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
                 </td>
             
 
-            <td class="description last"><p>forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs(進場前已超過此毫秒即不送單), onTrace, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 數量依stepSize之整數倍向下截位、止盈止損價依tickSize之整數倍四捨五入, 全程十進位; minNotional給了時數量 × 標記價不足 ⇒ NOT_ENTERED(reason為notionalInsufficient); 無效即於送任何請求之前以固定訊息拋, 見README)</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(true為測試端點、false為正式端點; 未給取st.forTestAll、再取st.binance.forTest, 皆未給為測試), setLever、setCrossMargin、setDualSide(true為進場前先送該項帳戶設定, 未給為不送), entryDeadlineMs(進場前已超過此毫秒即不送單, 大於0且不超過2147483647, 未給為不限時); 以上各鍵(含st之兩旗標)給了(非undefined、null)而無效(旗標與帳戶設定非布林)即於送任何請求之前拋; onTrace, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 數量依stepSize之整數倍向下截位、止盈止損價依tickSize之整數倍四捨五入, 全程十進位; minNotional給了時數量 × 標記價不足 ⇒ NOT_ENTERED(reason為notionalInsufficient); 無效即於送任何請求之前以固定訊息拋, 見README)</p></td>
         </tr>
 
     
@@ -7936,7 +7906,7 @@ alreadyClosed只在查得終局時為true; positionChanged為true時部位已變
                 </td>
             
 
-            <td class="description last"><p>forceTest, clientOrderId(未給則自產; 用於去重, 給了而格式無效即拋, 不靜默換ID), onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), clientOrderId(未給則自產; 用於去重, 給了而格式無效即拋, 不靜默換ID), onTrace</p></td>
         </tr>
 
     
@@ -8291,7 +8261,7 @@ err.state.unit與成功回傳之unit記本次之定量資訊: { units, rule, buf
 
             
 
-            <td class="description last"><p>maxNotional(必給)、maxUnits、rule(交易規則, 預設由st轉成)、buffer(名義門檻之緩衝比例, 有效數字且介於0與1, 預設BUFFER_DEFAULT即0.1)、symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 見上與README), 其餘同opBinaContractMarket(forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs, onTrace)</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), maxNotional(必給)、maxUnits、rule(交易規則, 預設由st轉成)、buffer(名義門檻之緩衝比例, 有效數字且介於0與1, 預設BUFFER_DEFAULT即0.1)、symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 見上與README), 其餘同opBinaContractMarket(forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs, onTrace; 前五者給了而無效亦於送任何請求之前拋)</p></td>
         </tr>
 
     
@@ -8700,7 +8670,7 @@ err.execState依兩腳實況: 有掛上或已觸發為'executed', 否則有未�
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -8914,7 +8884,7 @@ err.execState依兩腳實況: 有掛上或已觸發為'executed', 否則有未�
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -8985,7 +8955,7 @@ err.execState依兩腳實況: 有掛上或已觸發為'executed', 否則有未�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opBinaContractQueryOrderByClientId.mjs.html">opBinaContractQueryOrderByClientId.mjs</a>, <a href="opBinaContractQueryOrderByClientId.mjs.html#line20">line 20</a>
+        <a href="opBinaContractQueryOrderByClientId.mjs.html">opBinaContractQueryOrderByClientId.mjs</a>, <a href="opBinaContractQueryOrderByClientId.mjs.html#line21">line 21</a>
     </li></ul></dd>
     
 
@@ -9126,7 +9096,7 @@ err.execState依兩腳實況: 有掛上或已觸發為'executed', 否則有未�
                 </td>
             
 
-            <td class="description last"><p>{ clientOrderId }普通單或{ clientAlgoId }algo單, 擇一</p></td>
+            <td class="description last"><p>{ clientOrderId }普通單或{ clientAlgoId }algo單, 擇一(各鍵給了而非非空字串即拋, 即使另一個有效)</p></td>
         </tr>
 
     
@@ -9166,7 +9136,7 @@ err.execState依兩腳實況: 有掛上或已觸發為'executed', 否則有未�
                 </td>
             
 
-            <td class="description last"><p>forceTest, symbol(預設st.symbol), onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), symbol(未給取st.symbol, 給了而非非空字串即拋), onTrace</p></td>
         </tr>
 
     
@@ -9238,7 +9208,7 @@ NOT_OBSERVED只代表本次未見(剛下單與剛觸發有落後), 不得作未�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opBinaContractQueryOrderInfo.mjs.html">opBinaContractQueryOrderInfo.mjs</a>, <a href="opBinaContractQueryOrderInfo.mjs.html#line38">line 38</a>
+        <a href="opBinaContractQueryOrderInfo.mjs.html">opBinaContractQueryOrderInfo.mjs</a>, <a href="opBinaContractQueryOrderInfo.mjs.html#line31">line 31</a>
     </li></ul></dd>
     
 
@@ -9379,7 +9349,7 @@ NOT_OBSERVED只代表本次未見(剛下單與剛觸發有落後), 不得作未�
                 </td>
             
 
-            <td class="description last"><p>含idEntry、idTp、idSl(交易所ID)或tdid(以tdid_ENTRY、_SL、_TP查), 可只給tdid</p></td>
+            <td class="description last"><p>含idEntry、idTp、idSl(交易所ID: 數字字串、BigInt或安全整數)或tdid(以tdid_ENTRY、_SL、_TP查), 可只給tdid; 各鍵給了而無效即拋(即使另有有效者)</p></td>
         </tr>
 
     
@@ -9419,7 +9389,7 @@ NOT_OBSERVED只代表本次未見(剛下單與剛觸發有落後), 不得作未�
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -9637,7 +9607,7 @@ NOT_OBSERVED只代表本次未見(剛下單與剛觸發有落後), 不得作未�
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -9706,7 +9676,7 @@ NOT_OBSERVED只代表本次未見(剛下單與剛觸發有落後), 不得作未�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opBinaContractQuerySymbolInfor.mjs.html">opBinaContractQuerySymbolInfor.mjs</a>, <a href="opBinaContractQuerySymbolInfor.mjs.html#line18">line 18</a>
+        <a href="opBinaContractQuerySymbolInfor.mjs.html">opBinaContractQuerySymbolInfor.mjs</a>, <a href="opBinaContractQuerySymbolInfor.mjs.html#line19">line 19</a>
     </li></ul></dd>
     
 
@@ -9887,7 +9857,7 @@ NOT_OBSERVED只代表本次未見(剛下單與剛觸發有落後), 不得作未�
                 </td>
             
 
-            <td class="description last"><p>forceTest, onTrace</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace</p></td>
         </tr>
 
     
@@ -9958,7 +9928,7 @@ NOT_OBSERVED只代表本次未見(剛下單與剛觸發有落後), 不得作未�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opBinaSpotLimit.mjs.html">opBinaSpotLimit.mjs</a>, <a href="opBinaSpotLimit.mjs.html#line32">line 32</a>
+        <a href="opBinaSpotLimit.mjs.html">opBinaSpotLimit.mjs</a>, <a href="opBinaSpotLimit.mjs.html#line33">line 33</a>
     </li></ul></dd>
     
 
@@ -10331,7 +10301,7 @@ NOT_OBSERVED只代表本次未見(剛下單與剛觸發有落後), 不得作未�
                 </td>
             
 
-            <td class="description last"><p>forceTest, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 價格依tickSize之整數倍四捨五入、數量依stepSize之整數倍向下截位, 全程十進位; minNotional給了時數量 × 限價不足即於送任何請求之前拋; 無效即以固定訊息拋, 見README)</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 價格依tickSize之整數倍四捨五入、數量依stepSize之整數倍向下截位, 全程十進位; minNotional給了時數量 × 限價不足即於送任何請求之前拋; 無效即以固定訊息拋, 見README)</p></td>
         </tr>
 
     
@@ -10404,7 +10374,7 @@ err.outcome: BUY_FAILED(買入失敗或未知, err.execState區分), BUY_ZERO_FI
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opBinaSpotMarket.mjs.html">opBinaSpotMarket.mjs</a>, <a href="opBinaSpotMarket.mjs.html#line37">line 37</a>
+        <a href="opBinaSpotMarket.mjs.html">opBinaSpotMarket.mjs</a>, <a href="opBinaSpotMarket.mjs.html#line38">line 38</a>
     </li></ul></dd>
     
 
@@ -10738,7 +10708,7 @@ err.outcome: BUY_FAILED(買入失敗或未知, err.execState區分), BUY_ZERO_FI
                 </td>
             
 
-            <td class="description last"><p>forceTest, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意, 全程十進位; 無效即於送任何請求之前以固定訊息拋, 見README)</p></td>
+            <td class="description last"><p>須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意, 全程十進位; 無效即於送任何請求之前以固定訊息拋, 見README)</p></td>
         </tr>
 
     
@@ -12114,7 +12084,7 @@ minNotional(最小名義價值)未給(undefined、null)為null, 給了須為非�
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 24 2026 07:11:09 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sat Dec 26 2026 11:26:29 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
