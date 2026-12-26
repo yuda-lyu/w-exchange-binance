@@ -192,7 +192,7 @@ describe('取消類 (本機假伺服器)', function() {
         assert.strictEqual(err3.execState, 'unknown')
     })
 
-    it('T31 CancelOrder字串大數ID: 原字串送出(修前進位成另一ID); algo同; 數字非安全整數與BigInt無效', async () => {
+    it('T31 CancelOrder字串大數ID: 原字串送出(修前進位成另一ID); algo同; 數字非安全整數(已失真)與0、負值之BigInt無效', async () => {
         let big = '9007199254740993'
         let fx = mkFake()
         await webina.opBinaContractCancelOrder(fx.st, big, opt)
@@ -201,10 +201,105 @@ describe('取消類 (本機假伺服器)', function() {
         await webina.opBinaContractCancelAlgoOrder(fx2.st, big, opt)
         assert.strictEqual(fx2.reqsOf(K_DEL_ALGO)[0].p.algoId, big)
         let fx3 = mkFake()
-        for (let v of [BigInt(1), 2 ** 60, -1, 0, 1.5, '1e3', 'abc', '', null, undefined, {}, { orderId: BigInt(1) }, { clientOrderId: '' }]) {
+        for (let v of [BigInt(0), BigInt(-1), 2 ** 53, 2 ** 60, -1, 0, 1.5, '1e3', 'abc', '', null, undefined, {}, { orderId: BigInt(0) }, { orderId: 2 ** 60 }, { clientOrderId: '' }]) {
             await catchErr(webina.opBinaContractCancelOrder(fx3.st, v, opt))
         }
         assert.strictEqual(fx3.reqs.length, 0)
+    })
+
+    it('T31 單號為BigInt(SDK於超過安全整數時所給): 單一值、{ orderId }、列單所得之整個單物件皆撤得掉, 請求內之單號逐位正確, 不撤到失真後之單號', async () => {
+        let big = BigInt('8389765912345678901')
+        let near = BigInt(String(Number(big))) //轉Number後之值, 另有一張單
+        assert.ok(near !== big)
+        for (let [isAlgo, key, keyId, keyClient] of [[false, K_DEL, 'orderId', 'clientOrderId'], [true, K_DEL_ALGO, 'algoId', 'clientAlgoId']]) {
+            let run = (fx, t) => (isAlgo ? webina.opBinaContractCancelAlgoOrder(fx.st, t, opt) : webina.opBinaContractCancelOrder(fx.st, t, opt))
+            for (let [desc, mkT, exp] of [
+                ['單一值', (o) => o[keyId], [String(big), undefined]],
+                ['{ 單號 }', (o) => ({ [keyId]: o[keyId] }), [String(big), undefined]],
+                ['{ 單號, 自訂ID為null }', (o) => ({ [keyId]: o[keyId], [keyClient]: null }), [String(big), undefined]],
+                ['String(單號)', (o) => String(o[keyId]), [String(big), undefined]],
+                ['整個單物件', (o) => o, [undefined, 'big1']],
+            ]) {
+                let fx = mkFake()
+                let mk = (id, cid) => (isAlgo ? addAlgo(fx, { algoId: id, clientAlgoId: cid }) : addOpen(fx, { orderId: id, clientOrderId: cid }))
+                let decoy = mk(near, 'near1')
+                let target = mk(big, 'big1')
+                let o = (await webina.opBinaContractListOrders(fx.st, opt)).find((x) => x.clientOrderId === 'big1')
+                assert.ok(o[keyId] === big, `${desc}: 列單所得之單號須為BigInt且逐位正確`)
+                let r = await run(fx, mkT(o))
+                assert.strictEqual(r.state, 'CANCELED', `${keyId} ${desc}`)
+                let rows = fx.reqsOf(key)
+                assert.strictEqual(rows.length, 1)
+                assert.deepStrictEqual([rows[0].p[keyId], rows[0].p[isAlgo ? 'clientAlgoId' : 'origClientOrderId']], exp, `${keyId} ${desc}`)
+                let st = isAlgo ? 'algoStatus' : 'status'
+                assert.deepStrictEqual([target[st], decoy[st]], ['CANCELED', 'NEW'], `${keyId} ${desc}`)
+            }
+            //以自訂ID撤而結果未知: 改以清單所得之單號重送, 亦逐位正確
+            let fx = mkFake()
+            if (isAlgo) {
+                addAlgo(fx, { algoId: big, clientAlgoId: 'big2' })
+            }
+            else {
+                addOpen(fx, { orderId: big, clientOrderId: 'big2' })
+            }
+            fx.on(key, [{ exec: false, reply: 'reset' }])
+            let r = await run(fx, { [keyClient]: 'big2' })
+            assert.strictEqual(r.state, 'CANCELED')
+            assert.strictEqual(fx.reqsOf(key)[1].p[keyId], String(big))
+        }
+    })
+
+    it('T31 數字型單號: 安全整數之最大值照收, 大於者(已失真)拒且訊息指明用字串或BigInt, 請求0次', async () => {
+        for (let [run, keyId, key] of [
+            [(st, t) => webina.opBinaContractCancelOrder(st, t, opt), 'orderId', K_DEL],
+            [(st, t) => webina.opBinaContractCancelAlgoOrder(st, t, opt), 'algoId', K_DEL_ALGO],
+        ]) {
+            let fx = mkFake()
+            for (let v of [Number.MAX_SAFE_INTEGER + 1, 2 ** 60, Number('8389765912345678901'), 1e21]) {
+                for (let t of [v, { [keyId]: v }]) {
+                    let err = await catchErr(run(fx.st, t))
+                    assert.strictEqual(err.message, `invalid ${keyId}: must be a positive integer given as a numeric string, a BigInt or a safe integer`)
+                }
+            }
+            assert.strictEqual(fx.reqs.length, 0)
+            await run(fx.st, Number.MAX_SAFE_INTEGER)
+            assert.strictEqual(fx.reqsOf(key)[0].p[keyId], '9007199254740991')
+        }
+    })
+
+    it('K2 撤單目標內之識別碼給了(非undefined、null)而無效: 一律拋固定訊息且不回顯值(即使另一個有效), 請求0次', async () => {
+        let fx = mkFake()
+        for (let [run, keyId, keyClient] of [
+            [(t) => webina.opBinaContractCancelOrder(fx.st, t, opt), 'orderId', 'clientOrderId'],
+            [(t) => webina.opBinaContractCancelAlgoOrder(fx.st, t, opt), 'algoId', 'clientAlgoId'],
+        ]) {
+            for (let v of ['', 0, -1, 1.5, 2 ** 60, NaN, 'ECHO-9Q', '1e3', ' 111 ', true, false, {}, ['111'], 2 ** 53, BigInt(0), BigInt(-1), Object(BigInt(1))]) {
+                for (let t of [{ [keyId]: v, [keyClient]: 'c31' }, { [keyId]: v }, { [keyId]: v, [keyClient]: null }]) {
+                    let err = await catchErr(run(t))
+                    assert.strictEqual(err.message, `invalid ${keyId}: must be a positive integer given as a numeric string, a BigInt or a safe integer`, `${keyId} ${String(v)}`)
+                }
+            }
+            for (let v of ['', 0, 5, NaN, true, false, {}, ['ECHO-9Q'], Object('ECHO-9Q'), BigInt(1)]) {
+                for (let t of [{ [keyId]: '111', [keyClient]: v }, { [keyClient]: v }, { [keyId]: null, [keyClient]: v }]) {
+                    let err = await catchErr(run(t))
+                    assert.strictEqual(err.message, `invalid ${keyClient}: must be a non-empty string`, `${keyClient} ${String(v)}`)
+                }
+            }
+        }
+        assert.strictEqual(fx.reqs.length, 0)
+        //未給者(undefined、null)維持: 以另一個撤; 兩者皆有效維持以自訂ID撤
+        let sent = async (t) => {
+            let fx2 = mkFake()
+            addOpen(fx2, { orderId: 111, clientOrderId: 'c31' })
+            await webina.opBinaContractCancelOrder(fx2.st, t, opt)
+            let p = fx2.reqsOf(K_DEL)[0].p
+            return [p.orderId, p.origClientOrderId]
+        }
+        for (let v of [undefined, null]) {
+            assert.deepStrictEqual(await sent({ orderId: v, clientOrderId: 'c31' }), [undefined, 'c31'])
+            assert.deepStrictEqual(await sent({ orderId: '111', clientOrderId: v }), ['111', undefined])
+        }
+        assert.deepStrictEqual(await sent({ orderId: '111', clientOrderId: 'c31' }), [undefined, 'c31'])
     })
 
     it('T69 以client ID取消未知後: 以交易所ID重送(client ID可重用, 用它重送可能撤到同ID新單)', async () => {

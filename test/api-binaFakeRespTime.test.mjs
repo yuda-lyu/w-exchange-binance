@@ -22,6 +22,9 @@ describe('回傳時間字串欄之缺值 (本機假伺服器)', function() {
         ['negative', -1, ''],
         ['empty', '', ''],
         ['text', 'abc', ''],
+        ['hexStr', '0x18BCFE56800', ''], //非十進位寫法不是毫秒數字字串(R-DATE規則6)
+        ['binStr', '0b11', ''],
+        ['octStr', '0o17', ''],
         ['bool', true, ''],
         ['object', {}, ''],
         ['array', [5], ''],

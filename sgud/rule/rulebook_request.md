@@ -33,7 +33,7 @@ git grep -n "console\.log(" -- src | git grep -v "//"                    # 應�
 | Trades | accountTradeList | 帶 | 已套 |
 | CancelOrder、CancelAlgo(`cancelBinaSingle`) | cancelOrder/cancelAlgoOrder、currentAllOpenOrders/currentAllAlgoOpenOrders、queryOrder/queryAlgoOrder | 帶 | 已套 |
 | CancelAll、CancelAllAlgo(`cancelBinaAll`) | cancelAllOpenOrders/cancelAllAlgoOpenOrders、開啟清單 | 帶 | 已套 |
-| Residual | 轉呼叫上列,opt 全部下傳 | 帶 | 已套 |
+| Residual | 轉呼叫上列,各子操作收本次讀得之端點與回調(R-STRICTOPT 規則 2) | 帶 | 已套 |
 | SpotMarket | newOrder、orderListOco | 帶 | 已套 |
 | SpotLimit | orderListOtoco | 帶 | 已套 |
 
@@ -41,13 +41,13 @@ git grep -n "console\.log(" -- src | git grep -v "//"                    # 應�
 
 ## R-FAILCLOSED 入口 fail-closed
 
-**規則**:任何請求之前擋下:`basePath` 空或非網址、金鑰空、用到 symbol 者 symbol 空;`forTest` 為 true 而 basePath 之主機為正式端點(主機小寫並去尾隨點,以 SDK 匯出常數比對,另含 `fapi\d*.binance.com`、`api\d*.binance.com`);`axios.defaults.baseURL` 非空(全域設定會蓋過 basePath,`@binance/common/dist/index.mjs` 之 `httpRequestFunction`(2.5.7 為第 314 行,以 `globalAxios.defaults?.baseURL` 搜尋該處)).`forTest` 判定順序 `opt.forceTest` > `st.forTestAll` > `st.binance.forTest`,皆非布林預設 true.
+**規則**:任何請求之前擋下:`basePath` 空或非網址、金鑰空、用到 symbol 者 symbol 空;`forTest` 為 true 而 basePath 之主機為正式端點(主機小寫並去尾隨點,以 SDK 匯出常數比對,另含 `fapi\d*.binance.com`、`api\d*.binance.com`);`axios.defaults.baseURL` 非空(全域設定會蓋過 basePath,`@binance/common/dist/index.mjs` 之 `httpRequestFunction`(2.5.7 為第 314 行,以 `globalAxios.defaults?.baseURL` 搜尋該處)).`forTest` 判定順序 `opt.forceTest` > `st.forTestAll` > `st.binance.forTest`:未給(`undefined`、`null`)才往下一層取,三層皆未給預設 true;三層各自檢測,**給了而非布林即拋**(`invalid opt.forceTest: must be a boolean`、`invalid st.forTestAll: must be a boolean`、`invalid st.binance.forTest: must be a boolean`),較高層有效時較低層無效亦拋(設定錯誤及早揭露);檢測先於本條其餘各項(排程第 1644 項,見 R-STRICTOPT).
 
 **盤點指令**:`git grep -n "getBinaClient\|getBinaSpotClient" -- src`(每支對外操作恰 1 處,Residual 另由子操作檢查;MarketUnits 經 `runContractMarket` 與 Market 共用同 1 處).
 
 **站點全集**:全部 19 支對外操作(含 MarketUnits);`useSymbol:false` 者為 MarketEntry、QuerySymbol、QueryAccount(以參數或無需 symbol),QueryOrderByClientId 於給 `opt.symbol` 時.
 
-**測試**:`test/api-binaFakeClient.test.mjs` T64(全部操作參數化,請求 0 次)、T42.
+**測試**:`test/api-binaFakeClient.test.mjs` T64(全部操作參數化,請求 0 次)、T42、T65(端點旗標三層 × 12 種非布林值 × 19 支操作;較低層無效而較高層有效;讀取即拋錯;三層各 5 種值之 125 種組合)、V4(`opt` 本身非一般物件,見 R-STRICTOPT).
 
 ## R-ERRCLASS 錯誤分類(預設未知,確定被拒採白名單)
 

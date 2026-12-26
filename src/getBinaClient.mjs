@@ -7,6 +7,7 @@ import iseobj from 'wsemi/src/iseobj.mjs'
 import { DerivativesTradingUsdsFutures } from '@binance/derivatives-trading-usds-futures'
 import { Spot } from '@binance/spot'
 import { DERIVATIVES_TRADING_USDS_FUTURES_REST_API_PROD_URL, SPOT_REST_API_PROD_URL } from '@binance/common'
+import getStrictReader from './getStrictReader.mjs'
 
 
 //單一來源: 讀寫合一, 暫定值, 尖峰與正式端點未量, 實測後改此一處
@@ -36,19 +37,17 @@ let getClientConfig = (apiKey, apiSecret, basePath) => {
 }
 
 
-//forceTest > forTestAll > binance.forTest, 皆非布林時預設測試(預設拒絕正式)
-let getForTest = (st, opt) => {
-    let forceTest = get(opt, 'forceTest', null)
-    if (isbol(forceTest)) {
-        return forceTest
-    }
-    let forTestAll = get(st, 'forTestAll', null)
-    if (isbol(forTestAll)) {
-        return forTestAll
-    }
-    let forTest = get(st, 'binance.forTest', null)
-    if (isbol(forTest)) {
-        return forTest
+//forceTest > forTestAll > binance.forTest, 未給(undefined、null)才往下一層取, 皆未給時預設測試(預設拒絕正式)
+//  決定連線目標: 三層各自檢測, 給了而非布林一律拋錯(含被較高層蓋過者), 不改用他層或預設(R-FAILCLOSED)
+let getForTest = (st, rd) => {
+    let rdSt = getStrictReader(st, 'st', ['forTestAll', 'binance.forTest'])
+    let forceTest = rd.strict('forceTest', null, isbol, 'a boolean')
+    let forTestAll = rdSt.strict('forTestAll', null, isbol, 'a boolean')
+    let forTest = rdSt.strict('binance.forTest', null, isbol, 'a boolean')
+    for (let v of [forceTest, forTestAll, forTest]) {
+        if (v !== null) {
+            return v
+        }
     }
     return true
 }
@@ -109,14 +108,14 @@ let isSameHost = (hostname, url) => {
 /**
  * 取幣安合約client, 全部合約操作之單一入口
  *
- * @param {Object} st 設定物件
- * @param {Object} [opt={}] opt.forceTest
+ * @param {Object} st 設定物件, 端點旗標st.forTestAll、st.binance.forTest給了而非布林即拋
+ * @param {Object} rd 呼叫端opt之讀取器(wsemi之getOptReader), 讀opt.forceTest: 給了而非布林即拋, opt本身非一般物件即拋
  * @param {Object} [cfg={}] cfg.useSymbol預設true, 操作不使用st.symbol者給false
  * @returns {Object} { client, SYMBOL, forTest, basePath, recvWindow }
  */
-let getBinaClient = (st, opt, cfg = {}) => {
+let getBinaClient = (st, rd, cfg = {}) => {
 
-    let forTest = getForTest(st, opt)
+    let forTest = getForTest(st, rd)
     let keyBase = forTest ? 'basePathTest' : 'basePath'
     let keyApi = forTest ? 'apiContractTest' : 'apiContract'
     let { basePath, apiKey, apiSecret } = checkEndpoint(st, forTest, keyBase, keyApi, (hostname) => {
@@ -144,13 +143,13 @@ let getBinaClient = (st, opt, cfg = {}) => {
 /**
  * 取幣安現貨client, 全部現貨操作之單一入口
  *
- * @param {Object} st 設定物件
- * @param {Object} [opt={}] opt.forceTest
+ * @param {Object} st 設定物件, 端點旗標st.forTestAll、st.binance.forTest給了而非布林即拋
+ * @param {Object} rd 呼叫端opt之讀取器(wsemi之getOptReader), 讀opt.forceTest: 給了而非布林即拋, opt本身非一般物件即拋
  * @returns {Object} { client, SYMBOL, forTest, basePath, recvWindow }
  */
-let getBinaSpotClient = (st, opt) => {
+let getBinaSpotClient = (st, rd) => {
 
-    let forTest = getForTest(st, opt)
+    let forTest = getForTest(st, rd)
     let keyBase = forTest ? 'basePathSpotTest' : 'basePathSpot'
     let keyApi = forTest ? 'apiSpotTest' : 'apiSpot'
     let { basePath, apiKey, apiSecret } = checkEndpoint(st, forTest, keyBase, keyApi, (hostname) => {

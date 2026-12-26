@@ -44,7 +44,7 @@
 
 ## R-RESIDUAL 殘單判定
 
-**規則**:`opBinaContractCancelResidualOrders` 依部位符號、腿量、腿齡與對腳判定,判不了不撤且回報;先列單後查部位;依字尾解析 `_SL`、`_TP`;opt 全部下傳.
+**規則**:`opBinaContractCancelResidualOrders` 依部位符號、腿量、腿齡與對腳判定,判不了不撤且回報;先列單後查部位;依字尾解析 `_SL`、`_TP`;各子操作只收入口讀得之端點與回調(`{ forceTest, onTrace }`),不傳呼叫端之 `opt`(R-STRICTOPT 規則 2).
 
 | 條件(依序) | 處置 |
 |---|---|

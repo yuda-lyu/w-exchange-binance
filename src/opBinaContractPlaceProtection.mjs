@@ -1,6 +1,6 @@
-import get from 'lodash-es/get.js'
 import cdbl from 'wsemi/src/cdbl.mjs'
 import delay from 'wsemi/src/delay.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import callBinaRead from './callBinaRead.mjs'
 import { toPlainNum } from './checkOrderParams.mjs'
@@ -30,7 +30,7 @@ import { getPosAmt } from './reconcileBinaOrder.mjs'
  * @param {Number|String} quantity 數量(有效數字), 大於0; 送轉換值(一般十進位寫法者同原輸入, 帶正負號、科學記號、前後空白者展開為一般十進位字串), 以下兩價同
  * @param {Number|String} priceStopLoss 止損觸發價(有效數字), 大於0
  * @param {Number|String} priceTakeProfit 止盈觸發價(有效數字), 大於0
- * @param {Object} [opt={}] forceTest, onTrace
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace
  * @returns {Promise} resolve { idTrade, sl, tp }, reject BinaOpError
  */
 let opBinaContractPlaceProtection = async(st, tdid, mode, quantity, priceStopLoss, priceTakeProfit, opt = {}) => {
@@ -57,9 +57,12 @@ let opBinaContractPlaceProtection = async(st, tdid, mode, quantity, priceStopLos
     priceStopLoss = toPlainNum(priceStopLoss)
     priceTakeProfit = toPlainNum(priceTakeProfit)
 
+    //opt
+    let rd = getOptReader('w-exchange-binance', opt)
+
     //client
-    let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)
-    let onTrace = get(opt, 'onTrace', null)
+    let { client, SYMBOL, recvWindow } = getBinaClient(st, rd)
+    let onTrace = rd.read('onTrace')
 
     //sideOut, pos
     let sideOut = mode === 'short' ? 'BUY' : 'SELL'

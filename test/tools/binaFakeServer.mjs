@@ -238,12 +238,18 @@ let mkExchange = (fx) => {
 }
 
 
+//BigInt以整數字面輸出(同交易所之回應), 供單號超過安全整數之情境逐位核對
+let toJson = (body) => {
+    return JSON.stringify(body, (k, v) => (typeof v === 'bigint' ? `<int>${v}` : v)).replace(/"<int>(-?\d+)"/g, '$1')
+}
+
+
 let sendJson = (res, status, body) => {
     if (res.destroyed || res.writableEnded) {
         return
     }
     res.writeHead(status, { 'Content-Type': 'application/json' })
-    res.end(typeof body === 'string' ? body : JSON.stringify(body))
+    res.end(typeof body === 'string' ? body : toJson(body))
 }
 
 

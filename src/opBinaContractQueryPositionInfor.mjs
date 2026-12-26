@@ -1,4 +1,4 @@
-import get from 'lodash-es/get.js'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import callBinaRead from './callBinaRead.mjs'
 import { shapePositions } from './classifyBinaErr.mjs'
 import getBinaClient from './getBinaClient.mjs'
@@ -12,16 +12,19 @@ import getBinaClient from './getBinaClient.mjs'
  * 讀取失敗拋BinaOpError(err.execState、err.binance.attempts)
  *
  * @param {Object} st 設定物件
- * @param {Object} [opt={}] forceTest, onTrace
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace
  * @returns {Promise} resolve持倉陣列
  */
 let opBinaContractQueryPositionInfor = async(st, opt = {}) => {
 
+    //opt
+    let rd = getOptReader('w-exchange-binance', opt)
+
     //client
-    let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)
+    let { client, SYMBOL, recvWindow } = getBinaClient(st, rd)
 
     //持倉
-    return callBinaRead(() => client.restAPI.positionInformationV3({ symbol: SYMBOL, recvWindow }), { name: 'positionRisk', shape: shapePositions, onTrace: get(opt, 'onTrace', null) })
+    return callBinaRead(() => client.restAPI.positionInformationV3({ symbol: SYMBOL, recvWindow }), { name: 'positionRisk', shape: shapePositions, onTrace: rd.read('onTrace') })
 }
 
 

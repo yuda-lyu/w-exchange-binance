@@ -1,6 +1,7 @@
 import get from 'lodash-es/get.js'
 import cdbl from 'wsemi/src/cdbl.mjs'
 import dig from 'wsemi/src/dig.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import { calcFloorQty, calcFloorQtyStep, calcProtectPrice, calcProtectPriceStep, calcRoundStep, decIsZero, isBelowMinNotional, readOptDigits, readSymbolRule } from './checkOrderParams.mjs'
@@ -26,7 +27,7 @@ let REG_TDID_SPOT = /^[A-Za-z0-9-]{1,30}$/
  * @param {Number|String} uTrade 下單金額(有效數字), 不低於6
  * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15
- * @param {Object} [opt={}] forceTest, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 價格依tickSize之整數倍四捨五入、數量依stepSize之整數倍向下截位, 全程十進位; minNotional給了時數量 × 限價不足即於送任何請求之前拋; 無效即以固定訊息拋, 見README)
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 價格依tickSize之整數倍四捨五入、數量依stepSize之整數倍向下截位, 全程十進位; minNotional給了時數量 × 限價不足即於送任何請求之前拋; 無效即以固定訊息拋, 見README)
  * @returns {Promise} resolve成功結果, reject BinaOpError
  */
 let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss, opt = {}) => {
@@ -40,7 +41,8 @@ let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss
     }
 
     //symbolRule, 選填之交易規則(R-ORDERPARAM-08), 給了而無效即於送任何請求之前以固定訊息拋; 給了時送出之內容依tickSize、stepSize之整數倍, st.digXxx不再決定送出之精度
-    let symbolRule = readSymbolRule(get(opt, 'symbolRule', null))
+    let rd = getOptReader('w-exchange-binance', opt)
+    let symbolRule = readSymbolRule(rd.strict('symbolRule', null, () => true, 'an object'))
     let bRule = symbolRule !== null
 
     //params, 位數須為0~100之有效整數(R-ORDERPARAM), 於送單前判定, 其後只用轉換值; 給了symbolRule時可不給(給了仍須有效)
@@ -86,7 +88,7 @@ let opBinaSpotLimit = async(st, ott, tdid, price, uTrade, rTakeProfit, rStopLoss
     rStopLoss = cdbl(rStopLoss)
 
     //client
-    let { client, SYMBOL, recvWindow } = getBinaSpotClient(st, opt)
+    let { client, SYMBOL, recvWindow } = getBinaSpotClient(st, rd)
 
     //priceTakeProfit, 下單設定止盈價格(USDT): (1 + rTakeProfit) × 限價, 十進位四捨五入至digPrice位(給了symbolRule者至tickSize之整數倍, R-ORDERPARAM-07、08)
     //止盈止損價恆不為0: 限價取位後 ≥ 1個跳動, 止損比例 < 0.15 故 (1 - r) × 限價 ≥ 0.85個跳動, 四捨五入後 ≥ 1個跳動, 故不另判(R-ORDERPARAM-08)

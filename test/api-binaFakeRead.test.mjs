@@ -190,6 +190,26 @@ describe('讀取類 (本機假伺服器)', function() {
         //opt.symbol
         await webina.opBinaContractQueryOrderByClientId(fx.st, { clientOrderId: 'c39' }, { ...opt, symbol: 'BTCUSDT' })
         assert.strictEqual(fx.reqsOf('GET /fapi/v1/order').at(-1).p.symbol, 'BTCUSDT')
+        //未給(undefined、null)取st.symbol
+        for (let symbol of [undefined, null]) {
+            await webina.opBinaContractQueryOrderByClientId(fx.st, { clientOrderId: 'c39' }, { ...opt, symbol })
+            assert.strictEqual(fx.reqsOf('GET /fapi/v1/order').at(-1).p.symbol, 'ETHUSDT')
+        }
+        //有給時不使用st.symbol(可不給)
+        let fx2 = mkFake({ symbol: '' })
+        await webina.opBinaContractQueryOrderByClientId(fx2.st, { clientOrderId: 'c39' }, { ...opt, symbol: 'BTCUSDT' })
+        assert.deepStrictEqual(fx2.reqs.map((r) => [r.key, r.p.symbol]), [['GET /fapi/v1/order', 'BTCUSDT']])
+    })
+
+    it('K3 QueryOrderByClientId之opt.symbol給了而非非空字串: 拋固定訊息且不回顯值(不改查st.symbol), 請求0次', async () => {
+        let fx = mkFake()
+        for (let symbol of ['', 0, 1, true, false, NaN, {}, ['BTCUSDT'], Object('ECHO-9Q')]) {
+            for (let ids of [{ clientOrderId: 'c39' }, { clientAlgoId: 'a39' }]) {
+                let err = await catchErr(webina.opBinaContractQueryOrderByClientId(fx.st, ids, { ...opt, symbol }))
+                assert.strictEqual(err.message, 'invalid opt.symbol: must be a non-empty string', String(symbol))
+            }
+        }
+        assert.strictEqual(fx.reqs.length, 0)
     })
 
     it('K2 無效參數入口拋錯不回顯值, 請求0次', async () => {
@@ -199,12 +219,105 @@ describe('讀取類 (本機假伺服器)', function() {
             assert.match(err.message, /^invalid ids/)
             assert.ok(!err.message.includes('echo-me'))
         }
-        for (let v of [null, {}, { idEntry: -1 }, { idEntry: BigInt(1) }, { idEntry: 'echo-me' }]) {
+        for (let v of [null, {}, { idEntry: -1 }, { idEntry: BigInt(0) }, { idEntry: BigInt(-1) }, { idEntry: 'echo-me' }]) {
             let err = await catchErr(webina.opBinaContractQueryOrderInfo(fx.st, v, opt))
             assert.match(err.message, /^invalid o/)
             assert.ok(!err.message.includes('echo-me'))
         }
         assert.strictEqual(fx.reqs.length, 0)
+    })
+
+    it('K2 查單ids內之識別碼給了(非undefined、null)而非非空字串: 一律拋固定訊息且不回顯值(即使另一個有效), 請求0次', async () => {
+        let fx = mkFake()
+        let bads = ['', 0, 5, NaN, true, false, {}, ['ECHO-9Q'], Object('ECHO-9Q'), BigInt(1), () => 'ECHO-9Q']
+        for (let [key, other] of [['clientOrderId', 'clientAlgoId'], ['clientAlgoId', 'clientOrderId']]) {
+            for (let v of bads) {
+                for (let ids of [{ [key]: v, [other]: 'c39' }, { [key]: v }, { [key]: v, [other]: null }]) {
+                    let err = await catchErr(webina.opBinaContractQueryOrderByClientId(fx.st, ids, opt))
+                    assert.strictEqual(err.message, `invalid ids.${key}: must be a non-empty string`, `${key} ${String(v)}`)
+                }
+            }
+        }
+        for (let ids of [{}, { clientOrderId: null, clientAlgoId: undefined, x: 1 }, { clientOrderId: 'c39', clientAlgoId: 'a39' }]) {
+            let err = await catchErr(webina.opBinaContractQueryOrderByClientId(fx.st, ids, opt))
+            assert.match(err.message, /^invalid ids: must /)
+        }
+        assert.strictEqual(fx.reqs.length, 0)
+        //未給者(undefined、null)維持: 以另一個查
+        for (let v of [undefined, null]) {
+            await webina.opBinaContractQueryOrderByClientId(fx.st, { clientOrderId: 'c39', clientAlgoId: v }, opt)
+            await webina.opBinaContractQueryOrderByClientId(fx.st, { clientOrderId: v, clientAlgoId: 'a39' }, opt)
+        }
+        assert.strictEqual(fx.reqsOf('GET /fapi/v1/order').length, 2)
+        assert.ok(fx.reqsOf('GET /fapi/v1/order').every((r) => r.p.origClientOrderId === 'c39'))
+    })
+
+    it('K2 QueryOrderInfo之tdid與各腳ID給了(非undefined、null)而無效: 一律拋固定訊息且不回顯值(即使另有有效者), 請求0次', async () => {
+        let fx = mkFake()
+        for (let v of ['', 0, 5, NaN, true, false, {}, ['ECHO-9Q'], Object('ECHO-9Q'), BigInt(1)]) {
+            for (let o of [{ idEntry: '111' }, { idTp: '333', idSl: '222' }, {}]) {
+                let err = await catchErr(webina.opBinaContractQueryOrderInfo(fx.st, { ...o, tdid: v }, opt))
+                assert.strictEqual(err.message, 'invalid o.tdid: must be a non-empty string', String(v))
+            }
+        }
+        for (let key of ['idEntry', 'idTp', 'idSl']) {
+            for (let v of ['', 0, -1, 1.5, 2 ** 60, NaN, 'ECHO-9Q', '1e3', ' 111 ', true, {}, ['111'], 2 ** 53, BigInt(0), BigInt(-1), Object(BigInt(1))]) {
+                for (let o of [{ tdid: 'td39' }, { idEntry: '111', idTp: '333', idSl: '222' }]) {
+                    let err = await catchErr(webina.opBinaContractQueryOrderInfo(fx.st, { ...o, [key]: v }, opt))
+                    assert.strictEqual(err.message, `invalid o.${key}: must be a positive integer given as a numeric string, a BigInt or a safe integer`, `${key} ${String(v)}`)
+                }
+            }
+        }
+        assert.strictEqual(fx.reqs.length, 0)
+        //未給者(undefined、null)維持: tdid未給只查有給ID之腳, ID未給以tdid查
+        for (let v of [undefined, null]) {
+            let r = await webina.opBinaContractQueryOrderInfo(fx.st, { tdid: v, idEntry: '111', idTp: v, idSl: v }, opt)
+            assert.deepStrictEqual([r.tdid, r.idEntry, r.idTp, r.idSl, r.resTp, r.resSl], [null, '111', null, null, null, null])
+            await webina.opBinaContractQueryOrderInfo(fx.st, { tdid: 'td39', idEntry: v }, opt)
+        }
+        assert.deepStrictEqual(fx.reqsOf('GET /fapi/v1/order').map((r) => r.p.orderId || r.p.origClientOrderId), ['111', 'td39_ENTRY', '111', 'td39_ENTRY'])
+    })
+
+    it('T39 QueryOrderInfo三腳之單號為BigInt: 請求內之單號與回傳逐位正確; 只給tdid者回傳之單號亦逐位正確', async () => {
+        let [bE, bT, bS] = ['8389765912345678901', '9100000149617643003', '9100000149617643005'].map((v) => BigInt(v))
+        let exp = [bE, bT, bS].map(String)
+        for (let mode of ['給單號', '給列單所得之單號字串', '只給tdid']) {
+            let fx = mkFake()
+            fx.ex.addOrder({ orderId: BigInt(String(Number(bE))), clientOrderId: 'near_ENTRY' })
+            fx.ex.addOrder({ orderId: bE, clientOrderId: 'big_ENTRY' })
+            fx.ex.addAlgo({ algoId: bT, clientAlgoId: 'big_TP', algoStatus: 'FINISHED' })
+            fx.ex.addAlgo({ algoId: bS, clientAlgoId: 'big_SL' })
+            let o = { 給單號: { idEntry: bE, idTp: bT, idSl: bS }, 給列單所得之單號字串: { idEntry: exp[0], idTp: exp[1], idSl: exp[2] }, 只給tdid: { tdid: 'big' } }[mode]
+            let r = await webina.opBinaContractQueryOrderInfo(fx.st, o, opt)
+            assert.deepStrictEqual([r.idEntry, r.idTp, r.idSl], exp, mode)
+            assert.deepStrictEqual([r.resEntry, r.resTp, r.resSl].map((x) => x.found), [true, true, true], mode)
+            assert.deepStrictEqual([r.resEntry.clientOrderId, r.resTp.clientAlgoId, r.resSl.clientAlgoId], ['big_ENTRY', 'big_TP', 'big_SL'], mode)
+            if (mode !== '只給tdid') {
+                assert.strictEqual(fx.reqsOf('GET /fapi/v1/order')[0].p.orderId, exp[0], mode)
+                assert.strictEqual(fx.reqsOf('GET /fapi/v1/algoOrder')[0].p.algoId, exp[1], mode)
+            }
+        }
+    })
+
+    it('T39 交易所單號超過安全整數(SDK給BigInt): 下單、列單、歷史、成交回傳之單號字串逐位正確', async () => {
+        let [bO, bA] = ['8389765912345678901', '9100000149617643003'].map((v) => BigInt(v))
+        let fx = mkFake()
+        fx.ex.nextOrderId = bO
+        fx.ex.nextAlgoId = bA
+        let m = await webina.opBinaContractMarket(fx.st, ott, 'long', 'tdid-big', 22, 0.04, 0.02, opt)
+        assert.deepStrictEqual([m.idEntry, m.idSl, m.idTp], [String(bO), String(bA), String(bA + BigInt(1))])
+        let ls = await webina.opBinaContractListOrders(fx.st, opt)
+        assert.deepStrictEqual(ls.map((x) => x.orderId), [String(bA), String(bA + BigInt(1))])
+        fx.ex.algos[0].actualOrderId = bO + BigInt(6)
+        let h = await webina.opBinaContractListOrdersHistory(fx.st, ott, Date.now() - 120000, Date.now() + 1000, opt)
+        assert.deepStrictEqual(h.map((x) => x.orderId).sort(), [String(bO), String(bA), String(bA + BigInt(1))].sort())
+        assert.strictEqual(h.find((x) => x.kind === 'SL').actualOrderId, String(bO + BigInt(6)))
+        let row = { id: bA + BigInt(8), orderId: bO, time: Date.now(), side: 'BUY', positionSide: 'LONG', price: '3000', qty: '0.007', quoteQty: '21', commission: '0', realizedPnl: '0' }
+        fx.on('GET /fapi/v1/userTrades', [{ reply: { status: 200, body: [row] } }])
+        let t = await webina.opBinaContractListTradesFilled(fx.st, ott, Date.now() - 60000, Date.now() + 1000, opt)
+        assert.deepStrictEqual(t.map((x) => [x.id, x.orderId]), [[String(row.id), String(bO)]])
+        let q = await webina.opBinaContractQueryOrderInfo(fx.st, { idEntry: m.idEntry, idTp: m.idTp, idSl: m.idSl }, opt)
+        assert.deepStrictEqual([q.resEntry, q.resTp, q.resSl].map((x) => x.found), [true, true, true])
     })
 
     it('§5.2.1 部位列缺欄不得當0; 商品資訊缺symbols不得報非上市: 視為讀取失敗', async () => {

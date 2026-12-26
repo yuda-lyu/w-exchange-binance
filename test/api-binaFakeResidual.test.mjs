@@ -52,6 +52,23 @@ describe('opBinaContractCancelResidualOrders (本機假伺服器)', function() {
         }
     })
 
+    it('T32 單號為BigInt(普通單與algo單各一): 皆撤得掉, 請求內之單號逐位正確, 不撤到失真後之單號', async () => {
+        let bO = BigInt('8389765912345678901')
+        let bA = BigInt('9100000149617643003')
+        let fx = mkFx(0)
+        let mkO = (orderId, clientOrderId) => fx.ex.addOrder({ orderId, clientOrderId, type: 'STOP_MARKET', side: 'SELL', status: 'NEW', executedQty: '0', time: OLD() })
+        let decoyO = mkO(BigInt(String(Number(bO))), 'manual-1') //自訂ID非腿, 不屬殘單
+        let decoyA = fx.ex.addAlgo({ algoId: BigInt(String(Number(bA))), clientAlgoId: 'manual-2', createTime: OLD() })
+        let o = mkO(bO, 'n_SL')
+        let a = addLeg(fx, 'g', 'TP', { algoId: bA })
+        let r = await webina.opBinaContractCancelResidualOrders(fx.st, opt)
+        assert.deepStrictEqual(cids(r.cancelled).sort(), ['g_TP', 'n_SL'])
+        assert.deepStrictEqual([r.failed.length, r.closedOtherwise.length], [0, 0])
+        assert.deepStrictEqual(fx.reqsOf('DELETE /fapi/v1/order').map((x) => x.p.orderId), [String(bO)])
+        assert.deepStrictEqual(fx.reqsOf(K_DEL_ALGO).map((x) => x.p.algoId), [String(bA)])
+        assert.deepStrictEqual([o.status, a.algoStatus, decoyO.status, decoyA.algoStatus], ['CANCELED', 'CANCELED', 'NEW', 'NEW'])
+    })
+
     it('T33 撤單失敗: failed帶execState與code, 其他筆照做, 不拋(修前少一筆無訊息)', async () => {
         let fx = mkFx(0)
         addLeg(fx, 'a', 'SL')

@@ -7,6 +7,7 @@
 | 功能 | 狀態 | 帳本 | 測試 |
 |---|---|---|---|
 | 統一 client、fail-closed | 已做 | R-CLIENT、R-FAILCLOSED | `test/api-binaFakeClient.test.mjs` |
+| 決定端點、帳戶設定、時限與查詢範圍之鍵給了而無效即拋(`opt.forceTest`、`st.forTestAll`、`st.binance.forTest`;`opt.setLever`、`opt.setCrossMargin`、`opt.setDualSide`、`opt.entryDeadlineMs`;查單之 `opt.symbol`);`opt` 本身給了而非一般物件即拋(19 支入口,dspec V4);撤單目標、查單 `ids`、`o` 內之識別碼給了而無效即拋(即使另有有效者);交易所單號收數字字串、BigInt 與安全整數.`opt` 直接以 wsemi `getOptReader` 讀,`st`、`ids`、`o` 經 `src/getStrictReader.mjs` | 已做(README〈Breaking changes〉已記);只經本機假伺服器 | R-STRICTOPT、R-EXCHANGEID(`rulebook_input.md`)、R-FAILCLOSED | `test/api-binaFakeClient.test.mjs` T65、V4、`test/api-binaFakeMarket.test.mjs` T62、T66、`test/api-binaFakeMarketUnits.test.mjs`、`test/api-binaFakeRead.test.mjs` T39、K2、K3、`test/api-binaFakeCancel.test.mjs` T31、K2、`test/api-binaFakeResidual.test.mjs` T32 |
 | 錯誤分類 | 已做 | R-ERRCLASS | `test/unit-classifyBinaErr.test.mjs`、`test/api-binaFakeMatrix.test.mjs` |
 | 讀取重試 | 已做 | R-READ | `test/api-binaFakeRead.test.mjs` |
 | 回查狀態機 | 已做;`judgeNotExecuted` 暫依 §9 二之甲,**使用者尚在裁示** | R-RECONCILE | `test/api-binaFakeReconcile.test.mjs` |
@@ -74,6 +75,14 @@
 - 現貨市價於買入前以報價預測均價而拒(額外請求、價差、誤拒機率之比較)已評估,未實作,結論見 `sgud/exp/experience.md`(排程第 1111 項);是否實作待使用端需求.
 
 ## 最近一次驗證
+
+2026-12-26 發布前驗證(1.0.106,wsemi 1.9.127):離線全套 522 通過、18 略過(連外)、0 失敗.另以獨立程式對 19 個對外函數 × 端點旗標三處(另加讀取即拋錯者)× 13 種無效值共 760 格:全部於送出任何請求前以固定訊息拒絕,假伺服器收到 0 筆請求、連外嘗試 0.
+
+2026-12-26 交易所單號收 BigInt(排程第 1644 項第三輪,R-EXCHANGEID;版號未改、未發布):離線全套 522 通過、18 略過(連外)、0 失敗(第二輪 517,新增 5 案、改寫 3 案);另以未發布之 wsemi 1.9.128 跑同一套結果相同(522／18／0,略過名單相同);新增與改寫之案對第二輪之 `src/` 紅 5 案(另 3 案改前即通過:套件內部流程與回傳單號之對照 2 案、無效單號之既有案 1 案),逐點改回與變異 29 項全紅;新舊對拍(舊版為 1.0.105 之 `src/`)有效輸入 801 情境、2408 請求與 555 情境、937 請求皆 0 差;單號為 BigInt 之 24 情境另列:10 情境由拒收變為可用(請求內之單號逐位正確),14 情境相同;比對器自檢 21/21;`jsdoc` 於暫存夾實跑通過;打包未重跑;連外測試未跑(安全界線);`dist/` 未重建.
+
+2026-12-26 `opt` 本身依 dspec V4 與參數物件內之識別碼給了而無效即拋(排程第 1644 項第二輪,R-STRICTOPT 規則 2～6;版號未改、未發布):離線全套 517 通過、18 略過(連外)、0 失敗(第一輪 509,新增 9 案、移除釘住舊行為之 1 案);另以未發布之 wsemi 1.9.128 跑同一套結果相同(517／18／0,略過名單相同);新增案對第一輪之 `src/` 紅 8 案(另 1 案為未給與有效值之對照),逐點改回與變異 52 項全紅;新舊對拍(舊版為 1.0.105 之 `src/`)948 情境:147 情境為非一般物件之 `opt`(新版皆拋固定訊息、請求 0 次),其餘 801 情境、2408 請求 0 差;另加有效識別碼與回調事件 555 情境、937 請求 0 差;比對器自檢 21/21;`jsdoc` 於暫存夾實跑通過;打包未重跑(相依之模組與第一輪相同);連外測試未跑(安全界線);`dist/` 未重建.
+
+2026-12-26 給了而無效即拋(排程第 1644 項,R-STRICTOPT、R-FAILCLOSED、R-DATE 規則 6;版號未改、未發布):離線全套 509 通過、18 略過(連外)、0 失敗(改前 502,新增 7 案、改寫 2 案);另以未發布之 wsemi 1.9.128 跑同一套結果相同(509／18／0);新測試對改前 `src/` 紅 13 案,逐點改回與變異 19 項全紅;盤點 31 鍵 × 19 支操作 × 無效值共 3249 格,改變者 381 格皆為本輪之鍵且請求 0 次;有效輸入之新舊對拍 948 情境(`runScenarios.mjs` 56 加本輪 892)、2756 請求 0 差,比對器自檢 21/21,植入 5 種差異皆判得;`jsdoc` 與打包各於暫存夾實跑通過;連外測試未跑(安全界線);另一種配置(發布包解開目錄)之全套未跑;`dist/` 未重建.
 
 2026-12-12 交易規則注入 `opt.symbolRule` 與取位為 0 即拒(排程第 1111 項,R-ORDERPARAM-08;版號未改、未發布):離線全套 502 通過、18 略過(連外)、0 失敗,連跑兩次相同(基準 457 通過,略過名單相同;新增 45 案);新增兩檔 45 案於 1.0.95 鏡像上 43 紅 2 綠(綠者為行為保持之對照與變異補案);未給 `symbolRule` 時送出內容前後對拍 937 情境,非預期差異 0、新版對獨立 BigInt oracle 不符 0、取位為 0 之預期新拒收 13 項(對拍工具自驗:多一請求、少一請求、改一個數字皆判得);`jsdoc` 依 `script.txt` 實跑離開碼 0;變異於 583 個候選中取樣 150 項(種子 954)殺 138、存活 11、逾時 1:缺口補案 5 項(重跑殺 5/5,基準 130 案全綠)、等價 7 項附對拍與必不同之對照變異;獨立唯讀外審 5 條(屬實 3、部分屬實 1、誤報 1),據以補測試與改 README;未取樣之 433 個變異候選未跑;另一種配置(發布包解開目錄)之全套未跑;`dist/` 未重建.
 

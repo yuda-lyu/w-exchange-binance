@@ -3,6 +3,8 @@ import cdbl from 'wsemi/src/cdbl.mjs'
 import cstr from 'wsemi/src/cstr.mjs'
 import delay from 'wsemi/src/delay.mjs'
 import dig from 'wsemi/src/dig.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import binaInFlight from './binaInFlight.mjs'
@@ -51,7 +53,7 @@ let REG_TDID = /^[.A-Z:/a-z0-9-]{1,30}$/
  * @param {Number|String} uTrade 下單金額(有效數字), 取至2位小數後不小於0.01, 且不小於st.uTrade、st.notional(有設定者)、opt.symbolRule.minNotional(有設定者)
  * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25; 止盈價 = (1 ± rTakeProfit) × 標記價(多為+、空為-), 十進位四捨五入至digPrice位(給了opt.symbolRule者至tickSize之整數倍)
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15; 止損價 = (1 ∓ rStopLoss) × 標記價, 同上
- * @param {Object} [opt={}] forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs(進場前已超過此毫秒即不送單), onTrace, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 數量依stepSize之整數倍向下截位、止盈止損價依tickSize之整數倍四捨五入, 全程十進位; minNotional給了時數量 × 標記價不足 ⇒ NOT_ENTERED(reason為notionalInsufficient); 無效即於送任何請求之前以固定訊息拋, 見README)
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(true為測試端點、false為正式端點; 未給取st.forTestAll、再取st.binance.forTest, 皆未給為測試), setLever、setCrossMargin、setDualSide(true為進場前先送該項帳戶設定, 未給為不送), entryDeadlineMs(進場前已超過此毫秒即不送單, 大於0且不超過2147483647, 未給為不限時); 以上各鍵(含st之兩旗標)給了(非undefined、null)而無效(旗標與帳戶設定非布林)即於送任何請求之前拋; onTrace, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意: 數量依stepSize之整數倍向下截位、止盈止損價依tickSize之整數倍四捨五入, 全程十進位; minNotional給了時數量 × 標記價不足 ⇒ NOT_ENTERED(reason為notionalInsufficient); 無效即於送任何請求之前以固定訊息拋, 見README)
  * @returns {Promise} resolve成功結果, reject BinaOpError
  */
 let opBinaContractMarket = async(st, ott, mode, tdid, uTrade, rTakeProfit, rStopLoss, opt = {}) => {
@@ -82,7 +84,8 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
     }
 
     //symbolRule, 選填之交易規則(R-ORDERPARAM-08), 給了而無效即於送任何請求之前以固定訊息拋; 給了時數量與止盈止損價依stepSize、tickSize之整數倍, st.digXxx不再決定送出之精度
-    let symbolRule = readSymbolRule(get(opt, 'symbolRule', null))
+    let rd = getOptReader('w-exchange-binance', opt)
+    let symbolRule = readSymbolRule(rd.strict('symbolRule', null, () => true, 'an object'))
     let bRule = symbolRule !== null
 
     //check uTrade(依金額定量)或units(依單位數定量, 不使用uTrade與st.uTrade)
@@ -145,32 +148,31 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
     let unit = null
     let calcBaseUnitQuantity = null
     if (byUnits) {
-        let maxNotional = checkContractMaxNotional(get(opt, 'maxNotional', null), 'opt.maxNotional')
-        let maxUnits = checkContractMaxUnits(get(opt, 'maxUnits', null), 'opt.maxUnits')
+        let maxNotional = checkContractMaxNotional(rd.strict('maxNotional', null, () => true, 'a positive number'), 'opt.maxNotional')
+        let maxUnits = checkContractMaxUnits(rd.strict('maxUnits', null, () => true, 'a positive integer'), 'opt.maxUnits')
         if (maxUnits !== null && units > maxUnits) {
             throw new Error(`invalid units: must not exceed opt.maxUnits`)
         }
-        let ruleOpt = get(opt, 'rule', null)
+        let ruleOpt = rd.strict('rule', null, () => true, 'an object')
         let ruleIn = ruleOpt === null ? getContractRule(st) : ruleOpt
         calcBaseUnitQuantity = await loadCalcBaseUnitQuantity()
         let buildBaseUnitNotional = await loadBuildBaseUnitNotional()
-        let rb = checkContractRuleBuffer(buildBaseUnitNotional, ruleIn, get(opt, 'buffer', null), units, 'opt')
+        let rb = checkContractRuleBuffer(buildBaseUnitNotional, ruleIn, rd.strict('buffer', null, () => true, 'a number from 0 to 1'), units, 'opt')
         checkContractBounds(calcBaseUnitQuantity, rb.rule, rb.buffer, units, maxNotional)
         unit = { units, rule: rb.rule, buffer: rb.buffer, maxNotional, maxUnits, k: null, q0: null, n0: null, quantityStr: null, notional: null }
     }
 
-    //opt, 非預期視為未給
-    let setLever = get(opt, 'setLever', false) === true
-    let setCrossMargin = get(opt, 'setCrossMargin', false) === true
-    let setDualSide = get(opt, 'setDualSide', false) === true
-    let entryDeadlineMs = get(opt, 'entryDeadlineMs', null)
-    if (!isenum(entryDeadlineMs) || cdbl(entryDeadlineMs) <= 0) {
-        entryDeadlineMs = null
-    }
-    let onTrace = get(opt, 'onTrace', null)
+    //帳戶設定(槓桿、保證金模式、持倉模式)與進場時限, 未給(undefined、null)為不設定與不限時, 給了而無效即拋(R-STRICTOPT); 其後只用轉換值
+    let setLever = rd.strict('setLever', false, isbol, 'a boolean')
+    let setCrossMargin = rd.strict('setCrossMargin', false, isbol, 'a boolean')
+    let setDualSide = rd.strict('setDualSide', false, isbol, 'a boolean')
+    let entryDeadlineMs = rd.strictNum('entryDeadlineMs', null, { use: 'timer', gt: 0 }, 'a number greater than 0 and at most 2147483647')
+
+    //onTrace, 觀察回調非函數視為未給
+    let onTrace = rd.read('onTrace')
 
     //client
-    let { client, SYMBOL, basePath, recvWindow } = getBinaClient(st, opt)
+    let { client, SYMBOL, basePath, recvWindow } = getBinaClient(st, rd)
 
     //依單位數定量: 規則帶標的時須為本單之標的(未帶者照收)
     if (byUnits && unit.rule.symbol !== undefined && unit.rule.symbol !== SYMBOL) {
@@ -353,7 +355,7 @@ let runContractMarket = async(byUnits, st, ott, mode, tdid, amount, rTakeProfit,
         }
 
         //外層時限已過即不送單
-        if (entryDeadlineMs !== null && performance.now() - tStart > cdbl(entryDeadlineMs)) {
+        if (entryDeadlineMs !== null && performance.now() - tStart > entryDeadlineMs) {
             throw notEntered('deadline')
         }
 

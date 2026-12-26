@@ -1,6 +1,7 @@
 import get from 'lodash-es/get.js'
 import cdbl from 'wsemi/src/cdbl.mjs'
 import dig from 'wsemi/src/dig.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
@@ -31,7 +32,7 @@ let STATUS_TERMINAL = ['CANCELED', 'EXPIRED', 'REJECTED', 'EXPIRED_IN_MATCH']
  * @param {Number|String} uTrade 下單金額(有效數字), 不低於6; 給了opt.symbolRule且有minNotional者不得低於minNotional(否則於送任何請求之前拋)
  * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25; 止盈價 = (1 + rTakeProfit) × 成交金額 ÷ 成交量, 十進位四捨五入至digPrice位(給了opt.symbolRule者至tickSize之整數倍)
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15; 止損價 = (1 - rStopLoss) × 成交金額 ÷ 成交量, 同上; OCO數量為成交量之十進位截位至digSpotQuantity位(給了opt.symbolRule者至stepSize之整數倍)
- * @param {Object} [opt={}] forceTest, symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意, 全程十進位; 無效即於送任何請求之前以固定訊息拋, 見README)
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 與交易所filters同語意, 全程十進位; 無效即於送任何請求之前以固定訊息拋, 見README)
  * @returns {Promise} resolve成功結果, reject BinaOpError
  */
 let opBinaSpotMarket = async(st, ott, tdid, uTrade, rTakeProfit, rStopLoss, opt = {}) => {
@@ -45,7 +46,8 @@ let opBinaSpotMarket = async(st, ott, tdid, uTrade, rTakeProfit, rStopLoss, opt 
     }
 
     //symbolRule, 選填之交易規則(R-ORDERPARAM-08), 給了而無效即於送任何請求之前以固定訊息拋; 給了時OCO之數量與價格依stepSize、tickSize之整數倍, st.digXxx不再決定送出之精度
-    let symbolRule = readSymbolRule(get(opt, 'symbolRule', null))
+    let rd = getOptReader('w-exchange-binance', opt)
+    let symbolRule = readSymbolRule(rd.strict('symbolRule', null, () => true, 'an object'))
     let bRule = symbolRule !== null
 
     //params, 位數須為0~100之有效整數(R-ORDERPARAM), 於送單前判定, 其後只用轉換值(買入成交後之截位與OCO價格之格式化因而不會拋錯); 給了symbolRule時可不給(給了仍須有效)
@@ -77,7 +79,7 @@ let opBinaSpotMarket = async(st, ott, tdid, uTrade, rTakeProfit, rStopLoss, opt 
     rStopLoss = cdbl(rStopLoss)
 
     //client
-    let { client, SYMBOL, recvWindow } = getBinaSpotClient(st, opt)
+    let { client, SYMBOL, recvWindow } = getBinaSpotClient(st, rd)
 
     // let mode = 'long'
 

@@ -4,6 +4,7 @@ import size from 'lodash-es/size.js'
 import sortBy from 'lodash-es/sortBy.js'
 import cdbl from 'wsemi/src/cdbl.mjs'
 import cstr from 'wsemi/src/cstr.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import callBinaRead from './callBinaRead.mjs'
@@ -15,7 +16,7 @@ import getBinaClient from './getBinaClient.mjs'
 
 //查詢指定起訖時間內的實際成交明細(accountTradeList)
 //Binance限制: 單次最多1000筆, 時間窗最長7天 → 自動切7天窗 + 窗內以時間續抓拉完整段
-//輸入: timeStart/timeEnd 必給, 字串為存在之時間'YYYY-MM-DDTHH:mm:ss'(違者於任何請求前拋), Date、毫秒等非字串交ott解讀; opt: forceTest, onTrace
+//輸入: timeStart/timeEnd 必給, 字串為存在之時間'YYYY-MM-DDTHH:mm:ss'(違者於任何請求前拋), Date、毫秒等非字串交ott解讀; opt: 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace
 //輸出: 正規化成交陣列, 依time升序
 //  [{ id, orderId, time, timeStr, side, positionSide, price, qty, quoteQty,
 //     commission, commissionAsset, realizedPnl, maker, buyer }]
@@ -30,9 +31,12 @@ let opBinaContractListTradesFilled = async(st, ott, timeStart, timeEnd, opt = {}
     checkTimeInput(timeStart, 'timeStart')
     checkTimeInput(timeEnd, 'timeEnd')
 
+    //opt
+    let rd = getOptReader('w-exchange-binance', opt)
+
     //client
-    let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)
-    let onTrace = get(opt, 'onTrace', null)
+    let { client, SYMBOL, recvWindow } = getBinaClient(st, rd)
+    let onTrace = rd.read('onTrace')
 
     //ms範圍
     let msStart = ott(timeStart).valueOf()

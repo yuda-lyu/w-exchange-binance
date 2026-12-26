@@ -1,6 +1,6 @@
-import get from 'lodash-es/get.js'
 import cdbl from 'wsemi/src/cdbl.mjs'
 import genID from 'wsemi/src/genID.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import binaInFlight from './binaInFlight.mjs'
@@ -37,7 +37,7 @@ let REG_CLIENT_ORDER_ID = /^[.A-Z:/a-z0-9_-]{1,36}$/
  * @param {String} side 'BUY'或'SELL'
  * @param {String} positionSide 'LONG'、'SHORT'或'BOTH'
  * @param {Number|String} qty 數量(有效數字), 大於0
- * @param {Object} [opt={}] forceTest, clientOrderId(未給則自產; 用於去重, 給了而格式無效即拋, 不靜默換ID), onTrace
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), clientOrderId(未給則自產; 用於去重, 給了而格式無效即拋, 不靜默換ID), onTrace
  * @returns {Promise} resolve成交單(含clientOrderId、notes), reject BinaOpError
  */
 let opBinaContractMarketEntry = async(st, SYMBOL, side, positionSide, qty, opt = {}) => {
@@ -57,16 +57,14 @@ let opBinaContractMarketEntry = async(st, SYMBOL, side, positionSide, qty, opt =
     }
 
     //clientOrderId: 未給則自產, 送出前即定. 此鍵攸關去重, 靜默換ID會讓每次重試都是新單, 故為K3之例外, 無效即拋
-    let clientOrderIdOpt = get(opt, 'clientOrderId', null)
-    let bGivenId = clientOrderIdOpt !== null && clientOrderIdOpt !== undefined
-    if (bGivenId && (typeof clientOrderIdOpt !== 'string' || !REG_CLIENT_ORDER_ID.test(clientOrderIdOpt))) {
-        throw new Error(`invalid opt.clientOrderId: must be a string of 1 to 36 characters from A-Z a-z 0-9 . : / _ -`)
-    }
+    let rd = getOptReader('w-exchange-binance', opt)
+    let clientOrderIdOpt = rd.strict('clientOrderId', null, (v) => typeof v === 'string' && REG_CLIENT_ORDER_ID.test(v), 'a string of 1 to 36 characters from A-Z a-z 0-9 . : / _ -')
+    let bGivenId = clientOrderIdOpt !== null
     let clientOrderId = bGivenId ? clientOrderIdOpt : `me-${Date.now()}-${genID(8)}`
-    let onTrace = get(opt, 'onTrace', null)
+    let onTrace = rd.read('onTrace')
 
     //client
-    let { client, basePath, recvWindow } = getBinaClient(st, opt, { useSymbol: false })
+    let { client, basePath, recvWindow } = getBinaClient(st, rd, { useSymbol: false })
 
     let state = { clientOrderId, stage: null, status: 'notSent', orderId: null, executedQty: null, maxExecutedQty: null, tSign: null, conclusiveAfter: null, confirmedBy: null, reason: null, res: null }
 

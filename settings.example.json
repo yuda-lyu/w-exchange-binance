@@ -15,7 +15,7 @@
 
     binance: {
 
-        forTest: true, //true=用apiContractTest金鑰(測試帳號); false=用apiContract(正式帳號); 未設或非布林預設true(安全鎖測試)
+        forTest: true, //true=用apiContractTest金鑰(測試帳號); false=用apiContract(正式帳號); 未設(未給或null)預設true(安全鎖測試), 給了而非布林(如字串'true')即拋錯
 
         basePath: 'https://fapi.binance.com', //正式合約或帶單合約網址(forTest=false)
         basePathTest: 'https://demo-fapi.binance.com', //測試合約網址(forTest=true, 含test顯式覆寫)

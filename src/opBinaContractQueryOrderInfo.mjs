@@ -1,24 +1,17 @@
-import get from 'lodash-es/get.js'
 import cstr from 'wsemi/src/cstr.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import getBinaClient from './getBinaClient.mjs'
+import getStrictReader from './getStrictReader.mjs'
+import isExchangeId, { DESC_EXCHANGE_ID } from './isExchangeId.mjs'
 import { readBinaAlgo, readBinaOrder } from './readBinaLeg.mjs'
 
 
-//ID一律視為字串, 不經數值轉換以免進位成他單; 未給回null, 非正整數字串或安全整數為無效
-let getIdStr = (o, key) => {
-    let v = get(o, key, null)
-    if (v === null || v === undefined || v === '') {
-        return null
-    }
-    if (Number.isSafeInteger(v) && v > 0) {
-        return String(v)
-    }
-    if (typeof v === 'string' && /^[1-9][0-9]*$/.test(v)) {
-        return v
-    }
-    throw new Error(`invalid o.${key}: must be a positive integer or a numeric string`)
+//ID一律視為字串, 不經數值轉換以免進位成他單; 未給(undefined、null)回null, 給了而無效即拋
+let getIdStr = (rdO, key) => {
+    let v = rdO.strict(key, null, isExchangeId, DESC_EXCHANGE_ID)
+    return v === null ? null : String(v)
 }
 
 
@@ -31,8 +24,8 @@ let getIdStr = (o, key) => {
  * 觀察回調事件見callBinaRead
  *
  * @param {Object} st 設定物件
- * @param {Object} o 含idEntry、idTp、idSl(交易所ID)或tdid(以tdid_ENTRY、_SL、_TP查), 可只給tdid
- * @param {Object} [opt={}] forceTest, onTrace
+ * @param {Object} o 含idEntry、idTp、idSl(交易所ID: 數字字串、BigInt或安全整數)或tdid(以tdid_ENTRY、_SL、_TP查), 可只給tdid; 各鍵給了而無效即拋(即使另有有效者)
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace
  * @returns {Promise} resolve { tdid, idEntry, idTp, idSl, resEntry, resTp, resSl }
  */
 let opBinaContractQueryOrderInfo = async(st, o, opt = {}) => {
@@ -41,24 +34,29 @@ let opBinaContractQueryOrderInfo = async(st, o, opt = {}) => {
     if (!iseobj(o)) {
         throw new Error(`invalid o: must be an object with tdid or order ids`)
     }
-    let tdid = get(o, 'tdid', null)
-    let idEntry = getIdStr(o, 'idEntry')
-    let idTp = getIdStr(o, 'idTp')
-    let idSl = getIdStr(o, 'idSl')
-    if (!isestr(tdid) && idEntry === null && idTp === null && idSl === null) {
+    //  各識別碼未給(undefined、null)為null, 給了而無效即拋(即使另有有效者)
+    let rdO = getStrictReader(o, 'o', ['tdid', 'idEntry', 'idTp', 'idSl'])
+    let tdid = rdO.strict('tdid', null, isestr, 'a non-empty string')
+    let idEntry = getIdStr(rdO, 'idEntry')
+    let idTp = getIdStr(rdO, 'idTp')
+    let idSl = getIdStr(rdO, 'idSl')
+    if (tdid === null && idEntry === null && idTp === null && idSl === null) {
         throw new Error(`invalid o: must have tdid or at least one of idEntry, idTp, idSl`)
     }
 
+    //opt
+    let rd = getOptReader('w-exchange-binance', opt)
+
     //client
-    let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)
-    let onTrace = get(opt, 'onTrace', null)
+    let { client, SYMBOL, recvWindow } = getBinaClient(st, rd)
+    let onTrace = rd.read('onTrace')
 
     //queryRegular: 查普通單(entry使用)
     let queryRegular = async() => {
         if (idEntry !== null) {
             return readBinaOrder({ client, symbol: SYMBOL, recvWindow, req: { orderId: idEntry }, onTrace })
         }
-        if (isestr(tdid)) {
+        if (tdid !== null) {
             return readBinaOrder({ client, symbol: SYMBOL, recvWindow, req: { origClientOrderId: `${tdid}_ENTRY` }, onTrace })
         }
         return null
@@ -69,7 +67,7 @@ let opBinaContractQueryOrderInfo = async(st, o, opt = {}) => {
         if (algoId !== null) {
             return readBinaAlgo({ client, symbol: SYMBOL, recvWindow, req: { algoId }, onTrace })
         }
-        if (isestr(tdid)) {
+        if (tdid !== null) {
             return readBinaAlgo({ client, symbol: SYMBOL, recvWindow, req: { clientAlgoId: `${tdid}_${suffix}` }, onTrace })
         }
         return null
@@ -82,7 +80,7 @@ let opBinaContractQueryOrderInfo = async(st, o, opt = {}) => {
 
     //r
     let r = {
-        tdid: isestr(tdid) ? tdid : null,
+        tdid,
         idEntry: idEntry !== null ? idEntry : (resEntry && resEntry.found ? cstr(resEntry.orderId) : null),
         idTp: idTp !== null ? idTp : (resTp && resTp.found ? cstr(resTp.algoId) : null),
         idSl: idSl !== null ? idSl : (resSl && resSl.found ? cstr(resSl.algoId) : null),

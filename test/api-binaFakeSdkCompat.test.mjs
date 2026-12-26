@@ -2,6 +2,7 @@ import assert from 'assert'
 import fs from 'fs'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import ott from 'w-trade-backtest/src/ott.mjs'
 import webina from '../src/WExchangeBinance.mjs'
 import getBinaClient, { getBinaSpotClient } from '../src/getBinaClient.mjs'
@@ -109,8 +110,8 @@ describe('SDK 升版相容 (本機假伺服器與讀檔, 不連外)', function()
         let fx = mkFake()
         let { spot, contract } = getSiteNames()
         assert.ok(spot.size >= 3 && contract.size >= 20, `站點掃描範圍異常 spot=${spot.size} contract=${contract.size}`)
-        let spotApi = getBinaSpotClient(fx.st, opt).client.restAPI
-        let contractApi = getBinaClient(fx.st, opt).client.restAPI
+        let spotApi = getBinaSpotClient(fx.st, getOptReader('test', opt)).client.restAPI
+        let contractApi = getBinaClient(fx.st, getOptReader('test', opt)).client.restAPI
         let missing = [
             ...[...spot].filter((n) => typeof spotApi[n] !== 'function').map((n) => `spot.${n}`),
             ...[...contract].filter((n) => typeof contractApi[n] !== 'function').map((n) => `contract.${n}`),

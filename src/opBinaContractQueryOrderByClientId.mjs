@@ -1,7 +1,8 @@
-import get from 'lodash-es/get.js'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import getBinaClient from './getBinaClient.mjs'
+import getStrictReader from './getStrictReader.mjs'
 import { readBinaAlgo, readBinaOrder } from './readBinaLeg.mjs'
 
 
@@ -13,8 +14,8 @@ import { readBinaAlgo, readBinaOrder } from './readBinaLeg.mjs'
  * 觀察回調事件見callBinaRead
  *
  * @param {Object} st 設定物件
- * @param {Object} ids { clientOrderId }普通單或{ clientAlgoId }algo單, 擇一
- * @param {Object} [opt={}] forceTest, symbol(預設st.symbol), onTrace
+ * @param {Object} ids { clientOrderId }普通單或{ clientAlgoId }algo單, 擇一(各鍵給了而非非空字串即拋, 即使另一個有效)
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), symbol(未給取st.symbol, 給了而非非空字串即拋), onTrace
  * @returns {Promise} resolve { found, order, errKind, code, msg }
  */
 let opBinaContractQueryOrderByClientId = async(st, ids, opt = {}) => {
@@ -23,20 +24,24 @@ let opBinaContractQueryOrderByClientId = async(st, ids, opt = {}) => {
     if (!iseobj(ids)) {
         throw new Error(`invalid ids: must be an object with clientOrderId or clientAlgoId`)
     }
-    let clientOrderId = get(ids, 'clientOrderId', null)
-    let clientAlgoId = get(ids, 'clientAlgoId', null)
-    if (isestr(clientOrderId) === isestr(clientAlgoId)) {
+    //  各ID未給(undefined、null)為null, 給了而無效即拋(即使另一個有效)
+    let rdIds = getStrictReader(ids, 'ids', ['clientOrderId', 'clientAlgoId'])
+    let clientOrderId = rdIds.strict('clientOrderId', null, isestr, 'a non-empty string')
+    let clientAlgoId = rdIds.strict('clientAlgoId', null, isestr, 'a non-empty string')
+    if ((clientOrderId === null) === (clientAlgoId === null)) {
         throw new Error(`invalid ids: must have exactly one of clientOrderId, clientAlgoId as a non-empty string`)
     }
 
     //client
-    let symbolOpt = get(opt, 'symbol', '')
-    let { client, SYMBOL, recvWindow } = getBinaClient(st, opt, { useSymbol: !isestr(symbolOpt) })
-    let symbol = isestr(symbolOpt) ? symbolOpt : SYMBOL
-    let onTrace = get(opt, 'onTrace', null)
+    //  opt.symbol決定查哪個標的, 未給(undefined、null)取st.symbol, 給了而無效即拋(R-STRICTOPT), 不改查st.symbol
+    let rd = getOptReader('w-exchange-binance', opt)
+    let symbolOpt = rd.strict('symbol', null, isestr, 'a non-empty string')
+    let { client, SYMBOL, recvWindow } = getBinaClient(st, rd, { useSymbol: symbolOpt === null })
+    let symbol = symbolOpt === null ? SYMBOL : symbolOpt
+    let onTrace = rd.read('onTrace')
 
     //查
-    let r = isestr(clientOrderId)
+    let r = clientOrderId !== null
         ? await readBinaOrder({ client, symbol, recvWindow, req: { origClientOrderId: clientOrderId }, onTrace })
         : await readBinaAlgo({ client, symbol, recvWindow, req: { clientAlgoId }, onTrace })
     if (r.found) {

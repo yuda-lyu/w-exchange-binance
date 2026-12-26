@@ -434,6 +434,15 @@ describe('opBinaContractMarketUnits 以單位數定量 (本機假伺服器)', fu
         for (let buffer of [1.0000001, 10, '10']) {
             cases.push([`buffer ${String(buffer)}`, () => runU(fx, 1, { ...opt, buffer }), 'invalid opt.buffer: must be a number from 0 to 1'])
         }
+        //帳戶設定與進場時限(與依金額定量同一判定)
+        for (let k of ['setLever', 'setCrossMargin', 'setDualSide']) {
+            for (let v of ['true', 'ECHO-9Q', 1, 0, {}]) {
+                cases.push([`opt.${k} ${String(v)}`, () => runU(fx, 1, { ...opt, [k]: v }), `invalid opt.${k}: must be a boolean`])
+            }
+        }
+        for (let v of [0, -1, 'ECHO-9Q', Infinity, 2147483648, true]) {
+            cases.push([`opt.entryDeadlineMs ${String(v)}`, () => runU(fx, 1, { ...opt, entryDeadlineMs: v }), 'invalid opt.entryDeadlineMs: must be a number greater than 0 and at most 2147483647'])
+        }
         for (let [k, v, msg] of [
             ['digContractQuantity', undefined, 'invalid st.digContractQuantity: must be an integer from 0 to 100'],
             ['digContractQuantity', 'ECHO-9Q', 'invalid st.digContractQuantity: must be an integer from 0 to 100'],

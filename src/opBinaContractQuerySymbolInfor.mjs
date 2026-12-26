@@ -1,5 +1,6 @@
 import find from 'lodash-es/find.js'
 import get from 'lodash-es/get.js'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import callBinaRead from './callBinaRead.mjs'
@@ -12,7 +13,7 @@ import getBinaClient from './getBinaClient.mjs'
  *
  * @param {Object} st 設定物件
  * @param {String} SYMBOL 商品
- * @param {Object} [opt={}] forceTest, onTrace
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace
  * @returns {Promise} resolve商品資訊
  */
 let opBinaContractQuerySymbolInfor = async(st, SYMBOL, opt = {}) => {
@@ -22,11 +23,14 @@ let opBinaContractQuerySymbolInfor = async(st, SYMBOL, opt = {}) => {
         throw new Error(`invalid SYMBOL: must be a non-empty string`)
     }
 
+    //opt
+    let rd = getOptReader('w-exchange-binance', opt)
+
     //client
-    let { client } = getBinaClient(st, opt, { useSymbol: false })
+    let { client } = getBinaClient(st, rd, { useSymbol: false })
 
     //exInfo
-    let exInfo = await callBinaRead(() => client.restAPI.exchangeInformation(), { name: 'exchangeInfo', shape: shapeSymbols, onTrace: get(opt, 'onTrace', null) })
+    let exInfo = await callBinaRead(() => client.restAPI.exchangeInformation(), { name: 'exchangeInfo', shape: shapeSymbols, onTrace: rd.read('onTrace') })
     // console.log('exInfo', keys(exInfo))
     // exInfo [
     //   'timezone',

@@ -172,7 +172,7 @@ import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 
 ## Breaking changes
 
-本版改寫逾時、重試與下單狀態未知之處理,不留相容層.`package.json` 之版本由發布流程決定;以下皆須依賴方配合.
+本版改寫逾時、重試與下單狀態未知之處理,不留相容層.`package.json` 之版本由發布流程決定;以下皆須依賴方配合(表末六列屬 1.0.105 之後之版本).
 
 | 變更 | 舊 | 新 | 依賴方動作 |
 |---|---|---|---|
@@ -213,6 +213,12 @@ import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 | 取位後為 0 之數量:`opBinaSpotLimit` | 照送數量 `0.00` 之 OTOCO(`price` 10000、`uTrade` 6、`digSpotQuantity` 2),本機假伺服器照收,交易所依規則必拒 | 送任何請求之前拋 `invalid quantity: must be greater than 0 after truncating to st.digSpotQuantity decimals`(給了 `opt.symbolRule` 者為 `… to opt.symbolRule.stepSize`);恰為一個步長者照送 | 無(原即無法成交) |
 | 取位後為 0 之止盈止損價:`opBinaSpotMarket` | 照掛價格 `0.00` 之 OCO(均價 0.0049、2 位:止損價取位為 0) | 不掛 OCO,拋 `BUY_UNPROTECTABLE`(`execState:'executed'`,`err.state.buy` 帶買入資訊):均價於買入後才知,買入前無法拒;恰進位為一個跳動者照掛 | 已處理 `BUY_UNPROTECTABLE` 者無;買入後之持有須自行處理 |
 | 取位後為 0 之止盈止損價:`opBinaContractMarket`、`opBinaContractMarketUnits` | 照進場,再送觸發價 `0.00` 之保護單(標記價 0.0049、2 位:多單止損價取位為 0;依交易所規則必被拒而部位無保護,屬推論,未於正式端點驗證) | 進場單之前拒:`NOT_ENTERED`(`err.state.stage:'mark'`、`err.state.entry.reason:'protectPriceInvalid'`),只送出讀取類請求(標記價等);恰進位為一個跳動者照常 | 無(原即部位無保護);新增 `entry.reason` 值 `protectPriceInvalid`、`notionalInsufficient`(後者僅給了 `opt.symbolRule.minNotional` 時) |
+| 端點旗標 `opt.forceTest`、`st.forTestAll`、`st.binance.forTest`(全部對外操作) | 非布林之值視為未給 | 未給(`undefined`、`null`)才往下一層取(次序為 `opt.forceTest`、`st.forTestAll`、`st.binance.forTest`),三層皆未給為測試端點,與前相同;任一層給了而非布林(如 `'true'`、`'false'`、`0`、`1`)即於送任何請求之前拋 `invalid opt.forceTest: must be a boolean`、`invalid st.forTestAll: must be a boolean`、`invalid st.binance.forTest: must be a boolean`,較高層已給有效值者亦拋 | 設定檔、環境變數、命令列轉入之值先轉為布林;三層都檢查 |
+| `opBinaContractMarket`、`opBinaContractMarketUnits` 之 `opt.setLever`、`opt.setCrossMargin`、`opt.setDualSide`、`opt.entryDeadlineMs` | 前三者恰為 `true` 才送該項設定,其他值不送;`entryDeadlineMs` 非正數視為不限時,大於 2147483647 照收 | 未給(`undefined`、`null`)為不送、不限時,與前相同;前三者給了而非布林拋 `invalid opt.setLever: must be a boolean`(另兩鍵同),`entryDeadlineMs` 給了而非大於 0 且不超過 2147483647 之數字或數字字串拋 `invalid opt.entryDeadlineMs: must be a number greater than 0 and at most 2147483647`,皆於送任何請求之前 | 不送設定者給 `false` 或不給;不限時者不給或給 `null`,勿以 `0`、`-1`、`Infinity` 表示 |
+| `opBinaContractQueryOrderByClientId` 之 `opt.symbol` | 非字串與空字串視為未給,查 `st.symbol` | 未給(`undefined`、`null`)才查 `st.symbol`,與前相同;其他非非空字串之值於送任何請求之前拋 `invalid opt.symbol: must be a non-empty string` | 不指定標的者不給或給 `null`,勿給 `''` |
+| 回傳之時間字串欄(下單類之 `timeStart`、`time`,`History`、`Trades` 之 `timeStr`) | 交易所欄位為十六、八、二進位寫法之字串(如 `'0x10'`)時依其值格式化 | `''`(同其他非數值) | 無(交易所之毫秒數為一般十進位) |
+| `opt` 本身(全部對外操作) | 字串、數字、布林、陣列、`Map` 等視為未給(各鍵取預設);類別實例與繼承而來之鍵照讀;讀取某鍵即拋錯者拋出原錯誤 | 未給(`undefined`、`null`)與前相同;其餘須為一般物件(物件字面值,或原型為 `null` 者),否則(字串、數字、布林、陣列、函數、`Map`、類別實例、以 `Object.create(…)` 繼承其他物件者、已撤銷之 `Proxy`)於送任何請求之前拋 `invalid opt: must be a readable object`.只讀自有屬性,每鍵於入口只取一次(執行中再改 `opt` 不影響本次);讀取某鍵即拋錯者拋 `invalid opt.<鍵>: must be …`,`opt.onTrace` 則視為未給 | 以類別實例或繼承共用預設值者,傳入前組成一般物件(`{ ...opt }` 只含自有而可列舉之鍵,繼承而來之鍵與類別之存取器須自行列出) |
+| 參數物件內之識別碼:`opBinaContractCancelOrder` 之 `orderId`、`clientOrderId`,`opBinaContractCancelAlgoOrder` 之 `algoId`、`clientAlgoId`,`opBinaContractQueryOrderByClientId` 之 `ids`,`opBinaContractQueryOrderInfo` 之 `o` | 撤單:給了有效之 `clientOrderId`(`clientAlgoId`)時不檢 `orderId`(`algoId`);交易所單號為 BigInt 者拒,訊息為 `invalid orderId: must be a positive integer or a numeric string`(`algoId`、`o.idEntry`、`o.idTp`、`o.idSl` 同);`ids`:兩鍵恰一個有效即以之查,另一個無效者略過;`o.tdid` 無效而另有 ID 時略過,`o.idEntry`、`o.idTp`、`o.idSl` 為 `''` 視為未給 | 未給(`undefined`、`null`)與前相同;給了而無效即於送任何請求之前拋(即使另有有效者):`invalid orderId: must be a positive integer given as a numeric string, a BigInt or a safe integer`(`algoId` 同)、`invalid clientOrderId: must be a non-empty string`(`clientAlgoId` 同)、`invalid ids.clientOrderId: must be a non-empty string`(`ids.clientAlgoId` 同;`ids` 只給一個而無效者原為 `invalid ids: must have exactly one of …`)、`invalid o.tdid: must be a non-empty string`、`invalid o.idEntry: must be a positive integer given as a numeric string, a BigInt or a safe integer`(`o.idTp`、`o.idSl` 同).交易所單號加收大於 0 之 BigInt(見〈交易所單號〉) | 沒有之識別碼不給或給 `null`,勿以 `''`、`0` 佔位;比對交易所單號之錯誤訊息者改比新訊息 |
 固定設定:全部 client `timeout:3000`(暫定,單一常數 `BINA_TIMEOUT_MS`)、`retries:0`、`recvWindow:5000`、每請求新連線且回應後即關(不累積閒置連線).新增對外操作 `opBinaContractPlaceProtection`、`opBinaContractQueryOrderByClientId`.
 
 ### 呼叫端義務(本套件做不到)
@@ -249,6 +255,14 @@ import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 7. `closePosition`(若採用).
 
 現貨全部未實測.另有「過視窗查無且部位未變即判未執行」為最弱假設,非數學保證.
+
+## 交易所單號(`orderId`、`algoId`)
+
+交易所之單號可大於 JavaScript 之安全整數(`Number.MAX_SAFE_INTEGER`,9007199254740991).SDK 把回應內大於安全整數之整數解析為 BigInt,其餘為數字,故同一欄位可能為數字或 BigInt.
+
+- **傳入**:`opBinaContractCancelOrder` 之 `orderId`、`opBinaContractCancelAlgoOrder` 之 `algoId`(單一值或物件內之鍵)與 `opBinaContractQueryOrderInfo` 之 `o.idEntry`、`o.idTp`、`o.idSl`,收大於 0 之數字字串(`'8389765912345678901'`)、BigInt(`8389765912345678901n`)或安全整數之數字,一律轉為字串後送出.大於安全整數之**數字**已失真(可能為不存在之單或別的單),於送任何請求之前拋 `invalid orderId: must be a positive integer given as a numeric string, a BigInt or a safe integer`(名稱依所給之鍵),改以字串或 BigInt 給.
+- **`opBinaContractListOrders` 所列之單**可整個物件傳入撤單(`isAlgo` 為 `true` 者用 `opBinaContractCancelAlgoOrder`,否則用 `opBinaContractCancelOrder`):有自訂 ID 者以自訂 ID 撤,否則以交易所單號撤.
+- **回傳**:普通單之 `orderId`、algo 單之 `algoId`(`opBinaContractListOrders`)、`opBinaContractMarketEntry` 之 `orderId` 與各操作所附之交易所原始回應為數字或 BigInt;`opBinaContractListOrders` 之 algo 單之 `orderId`、`opBinaContractListOrdersHistory` 之 `orderId`、`actualOrderId`、`opBinaContractListTradesFilled` 之 `id`、`orderId`、`opBinaContractMarket` 之 `idEntry` 與 `opBinaContractQueryOrderInfo` 之 `idEntry`、`idTp`、`idSl` 為字串.存檔或比對前以 `String()` 轉為字串:BigInt 不能直接交 `JSON.stringify`,也不可以 `Number()` 轉換.
 
 ## 以單位數定量(合約進場)
 

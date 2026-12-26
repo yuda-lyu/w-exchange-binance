@@ -1,4 +1,4 @@
-import get from 'lodash-es/get.js'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { cancelBinaAll } from './cancelBinaSingle.mjs'
 import getBinaClient from './getBinaClient.mjs'
 
@@ -12,16 +12,19 @@ import getBinaClient from './getBinaClient.mjs'
  * 觀察回調事件: cancelSend{id,n}, cancelDone{id,state}
  *
  * @param {Object} st 設定物件
- * @param {Object} [opt={}] forceTest, onTrace
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace
  * @returns {Promise} resolve { state:'CANCELED_ALL', remaining:0, inFlightUntil, res }, reject BinaOpError
  */
 let opBinaContractCancelAllAlgoOrder = async(st, opt = {}) => {
 
+    //opt
+    let rd = getOptReader('w-exchange-binance', opt)
+
     //client
-    let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)
+    let { client, SYMBOL, recvWindow } = getBinaClient(st, rd)
 
     //撤所有algo單
-    return cancelBinaAll({ client, symbol: SYMBOL, isAlgo: true, recvWindow, onTrace: get(opt, 'onTrace', null) })
+    return cancelBinaAll({ client, symbol: SYMBOL, isAlgo: true, recvWindow, onTrace: rd.read('onTrace') })
 }
 
 

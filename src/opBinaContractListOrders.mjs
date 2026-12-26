@@ -1,6 +1,6 @@
-import get from 'lodash-es/get.js'
 import map from 'lodash-es/map.js'
 import cstr from 'wsemi/src/cstr.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import callBinaRead from './callBinaRead.mjs'
 import { shapeArr } from './classifyBinaErr.mjs'
 import getBinaClient from './getBinaClient.mjs'
@@ -10,14 +10,17 @@ import getBinaClient from './getBinaClient.mjs'
  * 列當前未成交單(普通單與algo單), 讀取失敗拋BinaOpError(err.execState、err.binance.attempts)
  *
  * @param {Object} st 設定物件
- * @param {Object} [opt={}] forceTest, onTrace
- * @returns {Promise} resolve單陣列
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace
+ * @returns {Promise} resolve單陣列, 普通單之orderId與algo單之algoId為數字, 大於安全整數者為BigInt; algo單之orderId為字串; 整個單物件可傳入撤單
  */
 let opBinaContractListOrders = async(st, opt = {}) => {
 
+    //opt
+    let rd = getOptReader('w-exchange-binance', opt)
+
     //client
-    let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)
-    let onTrace = get(opt, 'onTrace', null)
+    let { client, SYMBOL, recvWindow } = getBinaClient(st, rd)
+    let onTrace = rd.read('onTrace')
 
     //普通單
     let normalOrders = await callBinaRead(() => client.restAPI.currentAllOpenOrders({ symbol: SYMBOL, recvWindow }), { name: 'openOrders', shape: shapeArr, onTrace })

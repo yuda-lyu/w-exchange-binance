@@ -291,15 +291,48 @@ describe('opBinaContractMarket 各階段 (本機假伺服器)', function() {
         assert.strictEqual(r.idTrade, tdid)
     })
 
-    it('T62 entryDeadlineMs已過: NOT_ENTERED{deadline}, POST 0次; 非預期值視為未給', async () => {
+    it('T62 entryDeadlineMs已過: NOT_ENTERED{deadline}, POST 0次(數字與數字字串); 未給(undefined、null)與未到時限(含上限2147483647)照常送單', async () => {
+        for (let entryDeadlineMs of [0.001, '0.001']) {
+            let fx = mkFake()
+            let err = await catchErr(run(fx, newTdid(), 'long', { ...opt, entryDeadlineMs }))
+            assert.strictEqual(err.outcome, 'NOT_ENTERED')
+            assert.strictEqual(err.state.stage, 'deadline')
+            assert.strictEqual(fx.count(K_ORDER), 0)
+        }
+        for (let entryDeadlineMs of [undefined, null, 60000, '60000', 2147483647, '2147483647']) {
+            let fx = mkFake()
+            await run(fx, newTdid(), 'long', { ...opt, entryDeadlineMs })
+            assert.strictEqual(fx.count(K_ORDER), 1, String(entryDeadlineMs))
+        }
+    })
+
+    it('T66 opt.setLever、setCrossMargin、setDualSide給了而非布林、entryDeadlineMs給了而非有效之正數或逾2147483647: 拋固定訊息且不回顯值, 請求0次(含閘與帳戶設定)', async () => {
         let fx = mkFake()
-        let err = await catchErr(run(fx, newTdid(), 'long', { ...opt, entryDeadlineMs: 0.001 }))
-        assert.strictEqual(err.outcome, 'NOT_ENTERED')
-        assert.strictEqual(err.state.stage, 'deadline')
-        assert.strictEqual(fx.count(K_ORDER), 0)
-        let fx2 = mkFake()
-        await run(fx2, newTdid(), 'long', { ...opt, entryDeadlineMs: 'abc' })
-        assert.strictEqual(fx2.count(K_ORDER), 1)
+        let notBool = ['true', 'false', '', 0, 1, NaN, [], [true], {}, Object(true), 'ECHO-9Q']
+        for (let key of ['setLever', 'setCrossMargin', 'setDualSide']) {
+            for (let v of notBool) {
+                let err = await catchErr(run(fx, newTdid(), 'long', { ...opt, [key]: v }))
+                assert.strictEqual(err.message, `invalid opt.${key}: must be a boolean`, `${key} ${String(v)}`)
+            }
+        }
+        for (let v of [0, '0', -1, '-1', '', 'ECHO-9Q', '0x10', NaN, Infinity, 2147483648, '2147483648', true, [], [5], {}, 10n, Object(5)]) {
+            let err = await catchErr(run(fx, newTdid(), 'long', { ...opt, entryDeadlineMs: v }))
+            assert.strictEqual(err.message, 'invalid opt.entryDeadlineMs: must be a number greater than 0 and at most 2147483647', `entryDeadlineMs ${String(v)}`)
+        }
+        assert.strictEqual(fx.reqs.length, 0)
+    })
+
+    it('T66 opt.setLever、setCrossMargin、setDualSide: true才送該設定; false與未給(undefined、null)不送', async () => {
+        let keys = { setLever: 'POST /fapi/v1/leverage', setCrossMargin: 'POST /fapi/v1/marginType', setDualSide: 'POST /fapi/v1/positionSide/dual' }
+        let sent = (fx) => Object.keys(keys).filter((k) => fx.count(keys[k]) > 0)
+        for (let key of Object.keys(keys)) {
+            for (let v of [true, false, undefined, null]) {
+                let fx = mkFake()
+                await run(fx, newTdid(), 'long', { ...opt, [key]: v })
+                assert.deepStrictEqual(sent(fx), v === true ? [key] : [], `${key} ${String(v)}`)
+                assert.strictEqual(fx.count(K_ORDER), 1)
+            }
+        }
     })
 
     it('T63 帳戶設定POST未知: NOT_ENTERED{setup}, state.setup, 順序在閘之後', async () => {

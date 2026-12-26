@@ -10,6 +10,7 @@ import {
     BinaOpError, classifyBinaErr, sendBina, shapeArr, shapeCancel, shapeCode200, shapeObj, toBinaOpError, toBinanceInfo
 } from './classifyBinaErr.mjs'
 import { BINA_CLOCK_MARGIN_MS } from './getBinaClient.mjs'
+import isExchangeId, { DESC_EXCHANGE_ID } from './isExchangeId.mjs'
 
 
 let MAX_SENDS = 3
@@ -24,7 +25,7 @@ let QUERY_POLL_GAP_MS = 300
 let STATE_CLOSED = ['CANCELED', 'FILLED', 'EXPIRED', 'EXPIRED_IN_MATCH', 'REJECTED', 'FINISHED']
 
 
-//解析取消目標: 字串或安全整數為交易所ID; 物件取一種ID. ID一律視為字串, 不經數值轉換以免進位成他單
+//解析取消目標: 字串、BigInt或安全整數為交易所ID(isExchangeId); 物件取一種ID(兩者皆給時取自訂ID), 各ID給了(非undefined、null)而無效即拋(即使另一個有效). ID一律視為字串, 不經數值轉換以免進位成他單
 let parseCancelTarget = (target, isAlgo) => {
     let keyId = isAlgo ? 'algoId' : 'orderId'
     let keyClient = isAlgo ? 'clientAlgoId' : 'clientOrderId'
@@ -37,19 +38,15 @@ let parseCancelTarget = (target, isAlgo) => {
     else {
         id = target
     }
-    if (clientId !== null && clientId !== undefined) {
-        if (!isestr(clientId)) {
-            throw new Error(`invalid ${keyClient}: must be a non-empty string`)
-        }
-        return { id: null, clientId }
+    let bClient = clientId !== null && clientId !== undefined
+    if (bClient && !isestr(clientId)) {
+        throw new Error(`invalid ${keyClient}: must be a non-empty string`)
     }
-    if (Number.isSafeInteger(id) && id > 0) {
-        return { id: String(id), clientId: null }
+    let bId = id !== null && id !== undefined
+    if ((bId || !bClient) && !isExchangeId(id)) {
+        throw new Error(`invalid ${keyId}: must be ${DESC_EXCHANGE_ID}`)
     }
-    if (typeof id === 'string' && /^[1-9][0-9]*$/.test(id)) {
-        return { id, clientId: null }
-    }
-    throw new Error(`invalid ${keyId}: must be a positive integer or a numeric string`)
+    return bClient ? { id: null, clientId } : { id: String(id), clientId: null }
 }
 
 

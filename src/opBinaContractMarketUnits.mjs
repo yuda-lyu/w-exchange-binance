@@ -34,7 +34,7 @@ import { runContractMarket } from './opBinaContractMarket.mjs'
  * @param {Number|String} units 單位數, 有效整數(數字或數字字串)且大於等於1
  * @param {Number|String} rTakeProfit 止盈比例, 大於0小於0.25; 止盈止損價之算法同opBinaContractMarket(十進位四捨五入至digPrice位; 給了opt.symbolRule者至tickSize之整數倍)
  * @param {Number|String} rStopLoss 止損比例, 大於0小於0.15
- * @param {Object} opt maxNotional(必給)、maxUnits、rule(交易規則, 預設由st轉成)、buffer(名義門檻之緩衝比例, 有效數字且介於0與1, 預設BUFFER_DEFAULT即0.1)、symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 見上與README), 其餘同opBinaContractMarket(forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs, onTrace)
+ * @param {Object} opt 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), maxNotional(必給)、maxUnits、rule(交易規則, 預設由st轉成)、buffer(名義門檻之緩衝比例, 有效數字且介於0與1, 預設BUFFER_DEFAULT即0.1)、symbolRule(選填, 交易規則{tickSize,stepSize,minNotional}, 見上與README), 其餘同opBinaContractMarket(forceTest, setLever, setCrossMargin, setDualSide, entryDeadlineMs, onTrace; 前五者給了而無效亦於送任何請求之前拋)
  * @returns {Promise} resolve成功結果, reject BinaOpError
  */
 let opBinaContractMarketUnits = async(st, ott, mode, tdid, units, rTakeProfit, rStopLoss, opt = {}) => {

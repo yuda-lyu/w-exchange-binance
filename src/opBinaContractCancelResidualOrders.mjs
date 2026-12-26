@@ -6,6 +6,7 @@ import size from 'lodash-es/size.js'
 import cdbl from 'wsemi/src/cdbl.mjs'
 import cstr from 'wsemi/src/cstr.mjs'
 import delay from 'wsemi/src/delay.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import getTrace from 'wsemi/src/getTrace.mjs'
 import pmSeries from 'wsemi/src/pmSeries.mjs'
 import { BinaOpError, toBinanceInfo, classifyBinaErr } from './classifyBinaErr.mjs'
@@ -69,14 +70,17 @@ let getLegTime = (o) => {
  * 觀察回調事件: residualDecision{tdid,decision,reason}, 另見callBinaRead、cancelBinaSingle
  *
  * @param {Object} st 設定物件
- * @param {Object} [opt={}] forceTest, onTrace; 全部下傳
+ * @param {Object} [opt={}] 須為一般物件(只讀自有屬性; 陣列、字串、函數、類別實例等即拋), forceTest(給了而非布林即拋), onTrace; 各子操作沿用本次讀得之端點與回調
  * @returns {Promise} resolve { cancelled:[{o,state,res}], closedOtherwise:[{o,state,res}], skipped:[{o,reason}], failed:[{o,execState,code}], unprotected:[{positionSide,amt}], underProtected:[{positionSide,kind,legQty,amt}] }; 後兩者依撤單後之剩餘腿計算
  */
 let opBinaContractCancelResidualOrders = async(st, opt = {}) => {
 
-    let trace = getTrace(opt)
-    let onTrace = get(opt, 'onTrace', null)
-    let { client, SYMBOL, recvWindow } = getBinaClient(st, opt)
+    //opt每鍵只取一次, 各子操作只收本次讀得之端點與回調(optSub), 不再讀呼叫端之opt
+    let rd = getOptReader('w-exchange-binance', opt)
+    let onTrace = rd.read('onTrace')
+    let trace = getTrace({ onTrace })
+    let { client, SYMBOL, forTest, recvWindow } = getBinaClient(st, rd)
+    let optSub = { forceTest: forTest, onTrace }
 
     let r = { cancelled: [], closedOtherwise: [], skipped: [], failed: [], unprotected: [], underProtected: [] }
 
@@ -87,11 +91,11 @@ let opBinaContractCancelResidualOrders = async(st, opt = {}) => {
     }
 
     //列單 → 查部位; 查部位失敗整批不撤
-    let orders = await opBinaContractListOrders(st, opt)
+    let orders = await opBinaContractListOrders(st, optSub)
 
     let readPositions = async () => {
         try {
-            return await opBinaContractQueryPositionInfor(st, opt)
+            return await opBinaContractQueryPositionInfor(st, optSub)
         }
         catch (err) {
             throw new BinaOpError(`opBinaContractCancelResidualOrders failed: position query failed`, {
@@ -262,8 +266,8 @@ let opBinaContractCancelResidualOrders = async(st, opt = {}) => {
     await pmSeries(ordersCancel, async(o) => {
         try {
             let res = o.isAlgo
-                ? await opBinaContractCancelAlgoOrder(st, cstr(o.orderId), opt)
-                : await opBinaContractCancelOrder(st, cstr(o.orderId), opt)
+                ? await opBinaContractCancelAlgoOrder(st, cstr(o.orderId), optSub)
+                : await opBinaContractCancelOrder(st, cstr(o.orderId), optSub)
             //只有CANCELED才算本操作撤到; 已成交、已觸發、查無等另列, 不得當已撤
             if (res.state === 'CANCELED') {
                 r.cancelled.push({ o, state: res.state, res })
