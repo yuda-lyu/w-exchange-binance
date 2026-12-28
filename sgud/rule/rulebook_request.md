@@ -6,7 +6,7 @@
 
 **規則**:全部幣安請求之 client 只由 `src/getBinaClient.mjs` 之 `getBinaClient`(合約)、`getBinaSpotClient`(現貨)建立;固定 `timeout: BINA_TIMEOUT_MS(3000,暫定,單一常數)`、`retries: 0`、`backoff: 0`;每個簽章請求顯式傳 `recvWindow`(`BINA_RECV_WINDOW_MS` 5000).
 
-**理由**:SDK 預設 1 秒逾時,GET/DELETE 沿用舊時間戳重送(得 -1021);`retries:N` 是總次數且耗盡時拋無類別 `Error`.重試交本套件,每次重新呼叫即重新簽章.另固定 `httpsAgent: new https.Agent({ keepAlive: false })`:SDK 預設每請求新建 keep-alive Agent 且不銷毀,閒置連線累積;共用連線又會多出「閒置被對方關閉」之未知結果,故維持每請求新連線、回應後即關.
+**理由**:SDK 預設 1 秒逾時,GET/DELETE 沿用舊時間戳重送(得 -1021);`retries:N` 是總次數且耗盡時拋無類別 `Error`.重試交本套件,每次重新呼叫即重新簽章.另固定 `httpsAgent: new https.Agent({ keepAlive: false })`:SDK 預設每請求新建 keep-alive Agent 且不銷毀,閒置連線累積;共用連線又會多出「閒置被對方關閉」之未知結果,故維持每請求新連線、回應後即關.此設定只在 axios 之 Node 版有作用,故 `toolg/gDistRollup.mjs` 一律 `runin: 'nodejs'`(未給者打包檔內嵌瀏覽器版而走 `fetch`;盤點 `git grep -n "runin" -- toolg`,應 1).
 
 **盤點指令**:
 
