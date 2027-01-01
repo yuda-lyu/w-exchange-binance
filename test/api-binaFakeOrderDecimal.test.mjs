@@ -5,7 +5,7 @@ import webina from '../src/WExchangeBinance.mjs'
 import { blocked, catchErr, mkFake, startFake, stopFake } from './tools/binaFakeServer.mjs'
 
 
-//送單之數量與價格以十進位計算(排程第1106項 EB-D6 與同類盤點; 規則 R-ORDERPARAM-07, 見sgud/rule/rulebook_input.md):
+//送單之數量與價格以十進位計算(排程第1106項 EB-D6 與同類盤點; 規則 R-ORDERPARAM-07, 見sgud/rule/rulebook_order.md):
 //送單之數量為商之截位(現貨限價 uTrade ÷ price、現貨市價之成交量), 止盈止損價為積之四捨五入((1 ± r) × 價格, 現貨市價之價格為成交金額 ÷ 成交量);
 //商、積之計算與截位、捨入皆不經浮點之捨入誤差. 修前以浮點計算: 商或積恰落在步長或捨入界上時, 浮點值常落在其下, 截位少1個步長、四捨五入捨錯邊
 describe('送單之數量與價格以十進位計算 (本機假伺服器)', function() {

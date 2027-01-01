@@ -7,6 +7,7 @@
 | 功能 | 狀態 | 帳本 | 測試 |
 |---|---|---|---|
 | 統一 client、fail-closed | 已做 | R-CLIENT、R-FAILCLOSED | `test/api-binaFakeClient.test.mjs` |
+| 讀取設定檔(`src/getSettings.mjs`,範例腳本用):不存在、讀不到、不是合法 JSON5 各以固定訊息與 `code` 拋出,不含路徑與內容 | 已做(README〈Breaking changes〉已記) | R-SETTINGS(`rulebook_input.md`) | `test/unit-getSettings.test.mjs` |
 | 決定端點、帳戶設定、時限與查詢範圍之鍵給了而無效即拋(`opt.forceTest`、`st.forTestAll`、`st.binance.forTest`;`opt.setLever`、`opt.setCrossMargin`、`opt.setDualSide`、`opt.entryDeadlineMs`;查單之 `opt.symbol`);`opt` 本身給了而非一般物件即拋(19 支入口,dspec V4);撤單目標、查單 `ids`、`o` 內之識別碼給了而無效即拋(即使另有有效者);交易所單號收數字字串、BigInt 與安全整數.`opt` 直接以 wsemi `getOptReader` 讀,`st`、`ids`、`o` 經 `src/getStrictReader.mjs` | 已做(README〈Breaking changes〉已記);只經本機假伺服器 | R-STRICTOPT、R-EXCHANGEID(`rulebook_input.md`)、R-FAILCLOSED | `test/api-binaFakeClient.test.mjs` T65、V4、`test/api-binaFakeMarket.test.mjs` T62、T66、`test/api-binaFakeMarketUnits.test.mjs`、`test/api-binaFakeRead.test.mjs` T39、K2、K3、`test/api-binaFakeCancel.test.mjs` T31、K2、`test/api-binaFakeResidual.test.mjs` T32 |
 | 錯誤分類 | 已做 | R-ERRCLASS | `test/unit-classifyBinaErr.test.mjs`、`test/api-binaFakeMatrix.test.mjs` |
 | 讀取重試 | 已做 | R-READ | `test/api-binaFakeRead.test.mjs` |
@@ -25,9 +26,9 @@
 | 回傳之時間字串欄(下單類、History、Trades)缺值回 `''` | 已做(README〈Breaking changes〉已記) | R-DATE 規則 6 | `test/api-binaFakeRespTime.test.mjs` |
 | 範例腳本之成交配對(algo 單以 `actualOrderId`) | 已做 | R-EXAMPLE | `test/api-binaFakeExampleHistory.test.mjs` |
 | 歷史查詢起訖之檢測(History、Trades) | 已做(README〈Breaking changes〉已記) | R-INPUT | `test/api-binaFakeTimeRange.test.mjs` |
-| 下單參數於送單前嚴格判定(各下單入口之位數設定限 0～100 之整數;合約市價之 `uTrade` 取至 2 位小數後 ≥ 0.01、`st.uTrade`／`st.notional`／`st.quantityLow` 給了須為有效數字;補掛保護送轉換後之一般十進位;皆於第一個對外請求之前) | 已做(README〈Breaking changes〉已記);只經本機假伺服器 | R-ORDERPARAM(`rulebook_input.md`) | `test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs`、`test/api-binaFakeOrderParams.test.mjs` |
-| 送單之數量與止盈止損價以十進位計算(SpotLimit 之數量與止盈止損價、限價取位後為 0 即拒;SpotMarket 之 OCO 數量與止盈止損價、成交金額非有效數字即 `BUY_UNPROTECTABLE`;Market、MarketUnits 之止盈止損價;`calcContractQuantity` 之放大與格式化;單一實作在 `src/checkOrderParams.mjs`) | 已做(README〈Breaking changes〉已記);只經本機假伺服器;交易規則之精度(exchangeInfo)本套件不取,由呼叫端以 `opt.symbolRule` 注入(下一列),未給者位數仍取設定 | R-ORDERPARAM-07(`rulebook_input.md`) | `test/api-binaFakeOrderDecimal.test.mjs`、`test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs` |
-| 交易規則注入與取位為 0 即拒(`opt.symbolRule` = `{ tickSize, stepSize, minNotional? }` 之十進位字串或數字:數量向下取至步長整數倍、限價與止盈止損價四捨五入至跳動單位整數倍、`minNotional` 給了則送單前判、無效之 `symbolRule` 於任何請求之前以固定訊息拒;四個下單入口;`getSymbolRuleFromContractInfor` 自 `opBinaContractQuerySymbolInfor` 之回傳導出合約之規則,純函數、不新增請求;SpotLimit 之限價與數量、合約市價與依單位數之數量與止盈止損價取位為 0 皆於進場請求之前拒;SpotMarket 之均價於買入後才知,取位為 0 維持 `BUY_UNPROTECTABLE`) | 已做(README〈Breaking changes〉已記);只經本機假伺服器,未連網;未給 `symbolRule` 者送出內容與修前逐位相同(取位為 0 之拒絕除外);買入前以報價預測之評估見經驗檔,未實作 | R-ORDERPARAM-08(`rulebook_input.md`) | `test/unit-orderSymbolRule.test.mjs`、`test/api-binaFakeSymbolRule.test.mjs`(獨立 BigInt 參照解在 `test/tools/decOracle.mjs`) |
+| 下單參數於送單前嚴格判定(各下單入口之位數設定限 0～100 之整數;合約市價之 `uTrade` 取至 2 位小數後 ≥ 0.01、`st.uTrade`／`st.notional`／`st.quantityLow` 給了須為有效數字;補掛保護送轉換後之一般十進位;皆於第一個對外請求之前) | 已做(README〈Breaking changes〉已記);只經本機假伺服器 | R-ORDERPARAM(`rulebook_order.md`) | `test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs`、`test/api-binaFakeOrderParams.test.mjs` |
+| 送單之數量與止盈止損價以十進位計算(SpotLimit 之數量與止盈止損價、限價取位後為 0 即拒;SpotMarket 之 OCO 數量與止盈止損價、成交金額非有效數字即 `BUY_UNPROTECTABLE`;Market、MarketUnits 之止盈止損價;`calcContractQuantity` 之放大與格式化;單一實作在 `src/checkOrderParams.mjs`) | 已做(README〈Breaking changes〉已記);只經本機假伺服器;交易規則之精度(exchangeInfo)本套件不取,由呼叫端以 `opt.symbolRule` 注入(下一列),未給者位數仍取設定 | R-ORDERPARAM-07(`rulebook_order.md`) | `test/api-binaFakeOrderDecimal.test.mjs`、`test/unit-checkOrderParams.test.mjs`、`test/unit-calcContractQuantity.test.mjs` |
+| 交易規則注入與取位為 0 即拒(`opt.symbolRule` = `{ tickSize, stepSize, minNotional? }` 之十進位字串或數字:數量向下取至步長整數倍、限價與止盈止損價四捨五入至跳動單位整數倍、`minNotional` 給了則送單前判、無效之 `symbolRule` 於任何請求之前以固定訊息拒;四個下單入口;`getSymbolRuleFromContractInfor` 自 `opBinaContractQuerySymbolInfor` 之回傳導出合約之規則,純函數、不新增請求;SpotLimit 之限價與數量、合約市價與依單位數之數量與止盈止損價取位為 0 皆於進場請求之前拒;SpotMarket 之均價於買入後才知,取位為 0 維持 `BUY_UNPROTECTABLE`) | 已做(README〈Breaking changes〉已記);只經本機假伺服器,未連網;未給 `symbolRule` 者送出內容與修前逐位相同(取位為 0 之拒絕除外);買入前以報價預測之評估見經驗檔,未實作 | R-ORDERPARAM-08(`rulebook_order.md`) | `test/unit-orderSymbolRule.test.mjs`、`test/api-binaFakeSymbolRule.test.mjs`(獨立 BigInt 參照解在 `test/tools/decOracle.mjs`) |
 
 ## 待辦與已知缺口
 
@@ -60,6 +61,7 @@
 
 ### 已知限制
 
+- JSON5 對字串內未跳脫之 U+2028、U+2029 以 `console.warn` 提示(只印該字元之跳脫碼),`getSettings` 未攔.
 - History、Trades 之非字串起訖不檢測內容,由注入之 `ott` 解讀(無效者以「起須早於訖」之訊息拒;以回測套件之 `ott`,`true`、`false`、一般物件為無效).
 - wsemi 1.9.97 起 `isfun` 以 `typeof` 判定:原被判非函數之可呼叫值(async generator 函數、已撤銷之函數 Proxy、帶偽 `Symbol.toStringTag` 之函數)現當作函數.以之為 `ott` 不再由 `invalid ott` 拒收,結果取決於其回傳值(同其他函數;回傳型別不符者,下單類照常下單、時間欄留空);以之為 `opt.onTrace` 者現會收到事件.
 - `timeout` 為閒置型:回應緩慢滴入可超過 `timeout`;SDK 無 abort 接口,刻意不做硬時限.
@@ -67,7 +69,7 @@
 - 測試帳戶之 `closePosition` 固定超量異常,來源未明;本套件不用它.
 - 合約 `accountTradeList` 依 SDK 39 文件僅可查近 3 個月(原 6 個月),為交易所端限制,本套件不設範圍,超出者由交易所回覆.
 - `@binance/common` 之 `NetworkError.transportCode`(如 `ECONNREFUSED`)刻意不用於判定:單憑傳輸層代碼不足以斷定請求未到達交易所,錯誤分類維持 `NetworkError` 一律未知.
-- 下單參數(R-ORDERPARAM)之已知限制見 `sgud/rule/rulebook_input.md` R-ORDERPARAM〈已知限制〉:位數上限 100 為格式化之範圍而非交易所之精度(超過交易所精度者由交易所拒;現貨市價於買入後之 OCO、合約市價於進場後之止損止盈因此被拒時部位未受保護)、標記價極小(小於 5e-9)時於標記價之後才失敗、取位之 wsemi `dig` 於位數 ≳ 17 時印出二進位展開之末位(已記回饋).取位後為 0 之數量或止盈止損價已於排程第 1111 項改為送單前拒(SpotLimit、合約市價、依單位數;現貨市價之均價於買入後才知,仍於買入後歸 `BUY_UNPROTECTABLE`,部位未受保護;帳本已知限制 (6)(7)).現貨限價之數量浮點截位(EB-D6)已於排程第 1106 項改為十進位.
+- 下單參數(R-ORDERPARAM)之已知限制見 `sgud/rule/rulebook_order.md` R-ORDERPARAM〈已知限制〉:位數上限 100 為格式化之範圍而非交易所之精度(超過交易所精度者由交易所拒;現貨市價於買入後之 OCO、合約市價於進場後之止損止盈因此被拒時部位未受保護)、標記價極小(小於 5e-9)時於標記價之後才失敗、取位之 wsemi `dig` 於位數 ≳ 17 時印出二進位展開之末位(已記回饋).取位後為 0 之數量或止盈止損價已於排程第 1111 項改為送單前拒(SpotLimit、合約市價、依單位數;現貨市價之均價於買入後才知,仍於買入後歸 `BUY_UNPROTECTABLE`,部位未受保護;帳本已知限制 (6)(7)).現貨限價之數量浮點截位(EB-D6)已於排程第 1106 項改為十進位.
 
 ### 交易規則之精度(已裁示,排程第 1111 項)
 
@@ -75,6 +77,8 @@
 - 現貨市價於買入前以報價預測均價而拒(額外請求、價差、誤拒機率之比較)已評估,未實作,結論見 `sgud/exp/experience.md`(排程第 1111 項);是否實作待使用端需求.
 
 ## 最近一次驗證
+
+2027-01-01 讀取設定檔之失敗改固定訊息、兩處判定改用 wsemi 函數(xb2142;R-SETTINGS、R-UNITS-04、R-ORDERPARAM-03;現行 1.0.109,版號未改):離線全套 532 通過、18 略過(連外)、0 失敗(前次 522,新增 10 案);新增與改寫之案對改前 `src/` 紅 7 案,`hasNotional` 之替換為行為相同(只改回該檔不轉紅,由變異證明);改動行機械變異 31 項全殺;新舊對拍:設定檔 6018 組(成功者回傳全同,失敗者只差固定訊息、型別與 `code`)、數量計算 52810 組(只 `opt` 帶標籤且有鍵讀取即拋錯或為陷阱拋錯之 `Proxy` 者有變,72 格);打包與 `jsdoc` 於暫存夾實跑通過;連外測試未跑(安全界線);另一種配置(發布包解開目錄)之全套未跑;`dist/` 未重建.
 
 2026-12-29 打包改取 axios、ws 之 Node 版(R-CLIENT;`toolg/gDistRollup.mjs` 加 `runin: 'nodejs'` 並列全所用之 Node 內建模組;`src/` 未改):以解析鉤子把 17 個假伺服器測試檔所匯入之 `src/WExchangeBinance.mjs` 換成打包檔,新舊打包檔皆 426 通過、1 失敗,失敗者同為 T64(測試設定安裝版 axios 之全域 baseURL,打包檔自帶一份故不受影響).回測套件之惰性載入(R-UNITS〈打包之驗證〉)以 `test/api-binaFakeNoBaseUnit.test.mjs` 對新打包檔跑 4 案皆過.只連本機假伺服器.
 

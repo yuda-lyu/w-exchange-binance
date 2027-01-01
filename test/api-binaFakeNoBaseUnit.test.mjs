@@ -70,6 +70,7 @@ describe('相依之隔離與傳遞: 回測套件不含基礎單位之兩檔時�
         let o = runChild('spy')
         assert.deepStrictEqual([o.hookCalc, o.hookBuild], ['loaded', 'loaded'], '前提: 鉤子改解析為包裝真檔之模組')
         assert.deepStrictEqual(o.spyCalc.map((x) => [x.f, x.opt.buffer, x.opt.units === undefined ? null : x.opt.units]), [['calc', 0.1, null], ['calc', 0.1, 2], ['calc', 0.25, null]])
+        assert.deepStrictEqual(o.spyCalcPlain.map((x) => [x.f, x.opt.buffer, x.opt.units]), [['calc', 0.1, 2], ['calc', 0.1, 3]], '帶標籤之物件、他執行環境之物件')
         //新入口: 判定1次(build, 名稱opt) + 定量1次(calc), 皆明傳緩衝與單位數
         assert.deepStrictEqual(o.spyEntry.map((x) => [x.f, x.opt.buffer, x.opt.units]), [['build', 0.1, 1], ['calc', 0.1, 1]])
         assert.deepStrictEqual(o.spyEntry[0].opt.rule, { stepSize: 0.001, minQty: 0.001, minNotional: 20 }, '由st轉成之規則交build判定')

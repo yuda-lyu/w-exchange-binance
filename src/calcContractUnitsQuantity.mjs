@@ -6,7 +6,7 @@ import isearr from 'wsemi/src/isearr.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import isobj from 'wsemi/src/isobj.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import { checkDigits, decAdd1, decGt, decMul, decOf } from './checkOrderParams.mjs' //十進位定點(只供上限之精確比較, 不用於定量; 與送單之數量、價格共用同一實作)
 
 
@@ -18,16 +18,6 @@ import { checkDigits, decAdd1, decGt, decMul, decOf } from './checkOrderParams.m
 //名義門檻之緩衝比例之預設與上限(本套件明定並明傳給回測套件之函數, 不依賴其預設)
 export const BUFFER_DEFAULT = 0.1
 export const BUFFER_MAX = 1
-
-
-//一般物件: 原型為Object.prototype或null(類別實例、陣列、Date、Map等皆非); 只供calcContractUnitsQuantity決定是否補預設緩衝, opt之有效性仍由calcBaseUnitQuantity判定
-let isPlainObject = (v) => {
-    if (!isobj(v)) {
-        return false
-    }
-    let p = Object.getPrototypeOf(v)
-    return p === Object.prototype || p === null
-}
 
 
 /**
@@ -311,7 +301,7 @@ let getSymbolRuleFromContractInfor = (symb) => {
 let calcContractUnitsQuantity = async(price, rule, opt = {}) => {
     let calcBaseUnitQuantity = await loadCalcBaseUnitQuantity()
     let o = opt === undefined || opt === null ? {} : opt
-    if (isPlainObject(o) && (o.buffer === undefined || o.buffer === null)) {
+    if (isPlainObj(o) && (o.buffer === undefined || o.buffer === null)) { //只決定是否補預設緩衝, 非一般物件者原樣交calcBaseUnitQuantity判定opt之有效性
         o = { ...o, buffer: BUFFER_DEFAULT }
     }
     return calcBaseUnitQuantity(price, rule, o)

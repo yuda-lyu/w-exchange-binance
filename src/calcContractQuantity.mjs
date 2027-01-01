@@ -11,7 +11,7 @@ let toBig = (v) => {
 
 //notional非有效數字或<=0視為未設定(呼叫端已以readOptNum判定給了而無效者)
 let hasNotional = (notional) => {
-    return isenum(notional) && Number(notional) > 0
+    return isenum(notional, { use: 'positive' })
 }
 
 

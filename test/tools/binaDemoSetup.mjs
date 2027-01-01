@@ -1,8 +1,7 @@
-import fs from 'fs'
 import _ from 'lodash-es'
 import w from 'wsemi'
-import JSON5 from 'json5'
 import { HOSTS_LIVE, bLive } from './binaNetGuard.mjs'
+import getSettings from '../../src/getSettings.mjs'
 import webina from '../../src/WExchangeBinance.mjs'
 
 
@@ -15,7 +14,7 @@ let loadSt = () => {
     if (!bLive) {
         throw new Error('BINA_LIVE_TEST is not enabled')
     }
-    let raw = JSON5.parse(fs.readFileSync('./settings.json', 'utf8'))
+    let raw = getSettings() //讀不到或不合法時拋固定訊息, 不含路徑與內容(R-SETTINGS)
     let basePathTest = _.get(raw, 'binance.basePathTest', '')
     let host = ''
     try {

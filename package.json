@@ -1,19 +1,19 @@
 {
   "name": "w-exchange-binance",
-  "version": "1.0.109",
+  "version": "1.0.110",
   "description": "幣安合約下單、取消、查詢與現貨買入下單之操作封裝",
   "main": "dist/w-exchange-binance.umd.js",
   "dependencies": {
     "@binance/common": "^2.5.8",
     "@binance/derivatives-trading-usds-futures": "^39.0.9",
     "@binance/spot": "^35.0.3",
-    "axios": "^1.22.0",
+    "axios": "^1.23.0",
     "json5": "^2.2.3",
-    "w-trade-backtest": "^1.1.92",
-    "wsemi": "^1.9.129"
+    "w-trade-backtest": "^1.1.95",
+    "wsemi": "^1.9.135"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.46"
+    "w-package-tools": "^1.1.50"
   },
   "scripts": {
     "test": "mocha --no-parallel \"test/*.test.mjs\" --timeout 180000",

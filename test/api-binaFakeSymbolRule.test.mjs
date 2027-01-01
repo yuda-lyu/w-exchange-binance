@@ -8,7 +8,7 @@ import { blocked, catchErr, mkFake, startFake, stopFake } from './tools/binaFake
 import { stepFloor, stepProtect, stepRound, belowNotional } from './tools/decOracle.mjs'
 
 
-//opt.symbolRule 注入交易規則 { tickSize, stepSize, minNotional } 與取位為0即拒(排程第1111項; R-ORDERPARAM-08, 見sgud/rule/rulebook_input.md):
+//opt.symbolRule 注入交易規則 { tickSize, stepSize, minNotional } 與取位為0即拒(排程第1111項; R-ORDERPARAM-08, 見sgud/rule/rulebook_order.md):
 //  給了時, 送出之數量依stepSize之整數倍向下截、送出之價格(限價、止盈止損價)依tickSize之整數倍四捨五入(全程十進位, 不經浮點); minNotional給了時數量 × 價格不足即拒;
 //  給了而無效即於任何請求之前以固定訊息拒; 數量或價格取位後為0者, 於送出任何下單請求之前拒(現貨市價於買入之後歸BUY_UNPROTECTABLE)
 describe('opt.symbolRule 與取位為0即拒 (本機假伺服器)', function() {

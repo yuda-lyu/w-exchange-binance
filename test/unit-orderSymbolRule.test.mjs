@@ -8,7 +8,7 @@ import * as ccu from '../src/calcContractUnitsQuantity.mjs'
 import { belowNotional, ratOf, stepFloor, stepProtect, stepRound } from './tools/decOracle.mjs'
 
 
-//opt.symbolRule(呼叫端注入之交易規則 { tickSize, stepSize, minNotional }, 與交易所filters同語意)之共用函數(R-ORDERPARAM-08, 見sgud/rule/rulebook_input.md):
+//opt.symbolRule(呼叫端注入之交易規則 { tickSize, stepSize, minNotional }, 與交易所filters同語意)之共用函數(R-ORDERPARAM-08, 見sgud/rule/rulebook_order.md):
 //  數量依stepSize之整數倍向下截, 價格(限價、止盈止損價)依tickSize之整數倍四捨五入, 全程十進位定點; minNotional給了時數量 × 價格不足即拒; 取位後為0即拒
 describe('opt.symbolRule 之共用函數 (不連網)', function() {
     this.timeout(180000)

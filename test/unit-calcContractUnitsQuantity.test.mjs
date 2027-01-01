@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import vm from 'vm'
 import assert from 'assert'
 import { fileURLToPath } from 'url'
 import calcBaseUnitQuantity from 'w-trade-backtest/src/calcBaseUnitQuantity.mjs'
@@ -508,6 +509,35 @@ describe('以單位數定量 calcContractUnitsQuantity、getContractRule、getCo
             let expected = msgOf(() => calcBaseUnitQuantity(p, rule, opt))
             assert.ok(expected !== null && /^invalid /.test(expected), `前提: calcBaseUnitQuantity拒絕 ${show(p)}`)
             await assert.rejects(calcContractUnitsQuantity(p, rule, opt), (err) => err.message === expected && !/ECHO-9Q/.test(err.message), `p=${show(p)} rule=${JSON.stringify(rule)} opt=${JSON.stringify(opt)}`)
+        }
+    })
+
+    it('opt為一般物件之判定只看原型: 他執行環境之物件、帶Symbol.toStringTag者、arguments同物件字面值(補預設緩衝); 非一般物件與判型即拋錯者以固定訊息拒, 不外拋其自身之錯誤', async () => {
+        let args = (function() {
+            return arguments
+        })()
+        for (let [name, opt, units] of [
+            ['他執行環境之{}', vm.runInNewContext('({})'), 1],
+            ['他執行環境之{ units: 2 }', vm.runInNewContext('({ units: 2 })'), 2],
+            ['帶標籤之{}', { [Symbol.toStringTag]: 'Array' }, 1],
+            ['帶標籤之{ units: 2 }', { units: 2, [Symbol.toStringTag]: 'X' }, 2],
+            ['arguments', args, 1],
+        ]) {
+            assertRef(await calcContractUnitsQuantity(2000, RA, opt), 2000, RA, BUFFER_DEFAULT, units, name)
+        }
+        class C {
+            constructor() {
+                this.units = 2
+            }
+        }
+        let revoked = Proxy.revocable({ units: 2 }, {})
+        revoked.revoke()
+        let getPrototypeOf = () => {
+            throw new Error('ECHO-9Q')
+        }
+        let trap = new Proxy({ units: 2 }, { getPrototypeOf })
+        for (let [name, opt] of [['類別實例', new C()], ['繼承自物件', Object.create({ units: 2 })], ['陣列', []], ['Map', new Map()], ['字串', 'ECHO-9Q'], ['已撤銷之Proxy', revoked.proxy], ['getPrototypeOf陷阱拋錯', trap]]) {
+            await assert.rejects(calcContractUnitsQuantity(2000, RA, opt), (err) => err.message === 'invalid opt: must be an object', name)
         }
     })
 

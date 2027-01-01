@@ -172,7 +172,7 @@ import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 
 ## Breaking changes
 
-本版改寫逾時、重試與下單狀態未知之處理,不留相容層.`package.json` 之版本由發布流程決定;以下皆須依賴方配合(表末一列屬 1.0.108 之後之版本,其前六列屬 1.0.105 之後之版本).
+本版改寫逾時、重試與下單狀態未知之處理,不留相容層.`package.json` 之版本由發布流程決定;以下皆須依賴方配合(表末二列屬版本晚於 1.0.109 者,其前一列屬 1.0.108 之後之版本,再前六列屬 1.0.105 之後之版本).
 
 | 變更 | 舊 | 新 | 依賴方動作 |
 |---|---|---|---|
@@ -220,6 +220,8 @@ import ott, { nowTpeStrp } from 'w-trade-backtest/src/ott.mjs'
 | `opt` 本身(全部對外操作) | 字串、數字、布林、陣列、`Map` 等視為未給(各鍵取預設);類別實例與繼承而來之鍵照讀;讀取某鍵即拋錯者拋出原錯誤 | 未給(`undefined`、`null`)與前相同;其餘須為一般物件(物件字面值,或原型為 `null` 者),否則(字串、數字、布林、陣列、函數、`Map`、類別實例、以 `Object.create(…)` 繼承其他物件者、已撤銷之 `Proxy`)於送任何請求之前拋 `invalid opt: must be a readable object`.只讀自有屬性,每鍵於入口只取一次(執行中再改 `opt` 不影響本次);讀取某鍵即拋錯者拋 `invalid opt.<鍵>: must be …`,`opt.onTrace` 則視為未給 | 以類別實例或繼承共用預設值者,傳入前組成一般物件(`{ ...opt }` 只含自有而可列舉之鍵,繼承而來之鍵與類別之存取器須自行列出) |
 | 參數物件內之識別碼:`opBinaContractCancelOrder` 之 `orderId`、`clientOrderId`,`opBinaContractCancelAlgoOrder` 之 `algoId`、`clientAlgoId`,`opBinaContractQueryOrderByClientId` 之 `ids`,`opBinaContractQueryOrderInfo` 之 `o` | 撤單:給了有效之 `clientOrderId`(`clientAlgoId`)時不檢 `orderId`(`algoId`);交易所單號為 BigInt 者拒,訊息為 `invalid orderId: must be a positive integer or a numeric string`(`algoId`、`o.idEntry`、`o.idTp`、`o.idSl` 同);`ids`:兩鍵恰一個有效即以之查,另一個無效者略過;`o.tdid` 無效而另有 ID 時略過,`o.idEntry`、`o.idTp`、`o.idSl` 為 `''` 視為未給 | 未給(`undefined`、`null`)與前相同;給了而無效即於送任何請求之前拋(即使另有有效者):`invalid orderId: must be a positive integer given as a numeric string, a BigInt or a safe integer`(`algoId` 同)、`invalid clientOrderId: must be a non-empty string`(`clientAlgoId` 同)、`invalid ids.clientOrderId: must be a non-empty string`(`ids.clientAlgoId` 同;`ids` 只給一個而無效者原為 `invalid ids: must have exactly one of …`)、`invalid o.tdid: must be a non-empty string`、`invalid o.idEntry: must be a positive integer given as a numeric string, a BigInt or a safe integer`(`o.idTp`、`o.idSl` 同).交易所單號加收大於 0 之 BigInt(見〈交易所單號〉) | 沒有之識別碼不給或給 `null`,勿以 `''`、`0` 佔位;比對交易所單號之錯誤訊息者改比新訊息 |
 | 以套件入口(`main`,即打包檔 `dist/w-exchange-binance.umd.js`)使用者之連線方式 | 打包檔內嵌 `axios` 之瀏覽器版,請求走 `fetch`:每請求新連線之設定與代理環境變數皆無作用 | 內嵌 Node 版,與 `src/` 相同:每請求新連線且回應後即關;依循代理環境變數(`HTTPS_PROXY`、`HTTP_PROXY`、`NO_PROXY`);打包檔約由 414 KB 增為 679 KB.對外操作之結果與錯誤分類不變(本機假伺服器 427 案,新舊打包檔結果相同) | 執行環境設有代理環境變數而不欲經代理者,以 `NO_PROXY` 排除或移除該變數;直接匯入 `src/` 者無影響 |
+| 讀取設定檔失敗時之錯誤(`src/getSettings.mjs`;範例腳本所用,讀工作目錄之 `settings.json`) | 拋出檔案系統或 JSON5 之原錯誤物件 | 拋出固定訊息之 `Error`,以 `code` 分辨:不存在為 `settings.json not found`(`ENOENT`);讀不到為 `failed to read settings.json`(系統錯誤碼,如 `EISDIR`、`EBUSY`、`EPERM`);不是合法 JSON5(含空檔)為 `invalid settings.json: must be valid JSON5`(`E_INVALID_JSON5`,位置見 `lineNumber`、`columnNumber`).不帶 `path`、`syscall`、`errno`、`cause`.讀取成功者之回傳不變 | 比對舊訊息、`SyntaxError` 或 `err.path` 者改判 `code` |
+| `calcContractUnitsQuantity` 之 `opt`:帶 `Symbol.toStringTag` 之物件、`Proxy` | 未給緩衝時,是否補本套件之預設緩衝依標籤與原型判定;判定時 `Proxy` 之陷阱拋錯者拋出該錯誤 | 只依原型判定(wsemi `isPlainObj`),帶標籤者視同一般物件;判定時拋錯者不是一般物件,拋 `invalid opt: must be an object`.判為一般物件而未給緩衝者,其任一鍵(含標籤)讀取即拋錯時拋出該錯誤.其餘之結果不變 | 無 |
 固定設定:全部 client `timeout:3000`(暫定,單一常數 `BINA_TIMEOUT_MS`)、`retries:0`、`recvWindow:5000`、每請求新連線且回應後即關(不累積閒置連線).新增對外操作 `opBinaContractPlaceProtection`、`opBinaContractQueryOrderByClientId`.
 
 ### 呼叫端義務(本套件做不到)

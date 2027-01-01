@@ -2,6 +2,7 @@
 //  node test/tools/noBaseUnitRun.mjs [missing|missingBuild|nodefault|spy]
 //  missing / missingBuild / nodefault: 驗未用新入口者照常、新入口拋明確之錯誤且請求0次; spy: 記下傳給回測套件兩函數之選項(驗預設緩衝由本套件明傳)
 //  module.register需Node >= 20.6(或18.19), 由呼叫端之測試先判定
+import vm from 'vm'
 import { register } from 'module'
 
 let mode = process.argv[2] || 'missing'
@@ -40,6 +41,11 @@ try {
         await calcContractUnitsQuantity(2000, RA, { units: 2 })
         await calcContractUnitsQuantity(2000, RA, { buffer: 0.25 })
         out.spyCalc = globalThis.__baseUnitSpy
+        //帶Symbol.toStringTag之物件與他執行環境之物件亦為一般物件, 未給緩衝者同樣明傳
+        globalThis.__baseUnitSpy = []
+        await calcContractUnitsQuantity(2000, RA, { units: 2, [Symbol.toStringTag]: 'X' })
+        await calcContractUnitsQuantity(2000, RA, vm.runInNewContext('({ units: 3 })'))
+        out.spyCalcPlain = globalThis.__baseUnitSpy
         //新入口(規則未帶maxQty): 規則與緩衝之判定1次(build) + 依標記價之定量1次(calc)
         globalThis.__baseUnitSpy = []
         let fx = mkFake()

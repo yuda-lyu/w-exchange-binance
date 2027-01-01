@@ -128,6 +128,18 @@ describe('合約下單數量計算 calcContractQuantity (不連網)', function()
         assert.throws(() => calcContractQuantity('19.99', 2400, 3, opt), /notional/)
     })
 
+    it('checkUTradeNotional 之notional只於大於0之有效數字時生效(數字或數字字串), 其餘(0、負值、非十進位寫法、溢位與下溢、非數字型別)視為未設定而不檢', () => {
+        //生效者: uTrade低於之即拒, 恰等於不拒
+        for (let [v, n] of [[1, 1], [0.5, 0.5], ['1', 1], [' 1 ', 1], ['1e3', 1000], ['+1', 1], ['.5', 0.5]]) {
+            assert.throws(() => checkUTradeNotional(n / 2, v), { message: 'invalid uTrade: must not be less than notional' }, JSON.stringify(v))
+            assert.doesNotThrow(() => checkUTradeNotional(n, v), JSON.stringify(v))
+        }
+        //不生效者: uTrade取遠低於任何門檻之負值, 若生效即拒
+        for (let v of [0, -0, '0', -1, '-1', '0x10', '0b1', '1e400', '1e-400', Infinity, NaN, 'Infinity', true, [5], 1n, new Date(5), {}, '', ' ', 'abc', null, undefined]) {
+            assert.doesNotThrow(() => checkUTradeNotional(-1e9, v), `${typeof v} ${String(v)}`)
+        }
+    })
+
     it('經opBinaContractMarket時, uTrade < notional 於任何API呼叫前拋錯', async () => {
         //basePathTest指向未開之本機埠: 若先呼叫API會得連線錯誤而非notional錯誤
         let st = {
